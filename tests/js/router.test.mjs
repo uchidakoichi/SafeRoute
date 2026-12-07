@@ -125,8 +125,21 @@ test("same start and goal", () => {
 test("unreachable returns null", () => {
   const g = load();
   assert.equal(findRoute(g, { mode: "foot", fromNode: 0, toNode: 5, categories: ALL, safety: 0 }), null);
+  // 島は最大の成分の外なので、道に寄せる段階で外れる
   const res = planRoutes(g, { mode: "foot", from: A, to: ISLAND, categories: ALL, safetyLevel: "mid" });
-  assert.equal(res.status, "unreachable");
+  assert.equal(res.status, "snapFailedTo");
+});
+
+test("start next to a small island snaps to the main network", () => {
+  // 島 5-6 を A のすぐそば（約 11 m 北）へ動かす
+  const g = load((r) => {
+    r.graph.nodes.splice(10, 4, 35000100, 139000000, 35000100, 139000100);
+    r.graph.geom.splice(24, 4, 35000100, 139000000, 35000100, 139000100);
+  });
+  const nearIsland = { lat: 35.0001, lon: 139.00005 };
+  const res = planRoutes(g, { mode: "foot", from: nearIsland, to: C, categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "ok");
+  assert.equal(res.shortest.distanceM, 200);
 });
 
 test("snap fails far from usable road", () => {
@@ -149,3 +162,33 @@ test("counts are unweighted", () => {
   assert.equal(car.accidentCount, 1);
   assert.equal(car.fatalCount, 0);
 });
+
+test("detour cap: every halving still too long gives shortest with detourCapped", () => {
+  // 迂回 A-D-C を 320 m（最短 200 m の 1.6 倍）にし、e0・e1 に死亡事故を 40 件ずつ足す。
+  // 安全重視度を半分ずつにしても、事故を避ける道は上限（1.5 倍）を超える。
+  const g = load((r) => {
+    r.graph.edges.len[2] = 160;
+    r.graph.edges.len[3] = 160;
+    const n0 = r.accidents.items.length;
+    const extra = [];
+    for (let i = 0; i < 40; i++) {
+      r.accidents.items.push([35.0, 139.001, 202001, 7, 1]);
+      extra.push(n0 + i);
+    }
+    const e = r.graph.edges;
+    const lists = [];
+    for (let k = 0; k + 1 < e.accStart.length; k++) lists.push(e.acc.slice(e.accStart[k], e.accStart[k + 1]));
+    lists[0].push(...extra);
+    lists[1].push(...extra);
+    e.acc = lists.flat();
+    e.accStart = [0];
+    for (const l of lists) e.accStart.push(e.accStart[e.accStart.length - 1] + l.length);
+  });
+  const res = planRoutes(g, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "ok");
+  assert.equal(res.detourCapped, true);
+  assert.equal(res.safetyUsed, 0);
+  assert.equal(res.safer, res.shortest);
+  assert.deepEqual(res.shortest.edges, [0, 1]);
+});
+

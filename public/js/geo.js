@@ -31,16 +31,37 @@ export function buildNodeIndex(graph) {
   return { cells, usable: new Map() };
 }
 
-// 手段ごとに「通れる辺に接する点」の印を作って覚える
+// 手段ごとに「その手段の道でつながる最大のまとまり（連結成分）の点」の印を作って覚える。
+// 向きは問わない（一方通行も両向きの道として数える）。小さな島に寄せて
+// 「道が見つかりません」になるのを防ぐ。
 function usableMask(index, graph, mode) {
   let m = index.usable.get(mode);
   if (m) return m;
   const bits = MODE_MASK[mode];
-  m = new Uint8Array(graph.nodeLat.length);
+  const n = graph.nodeLat.length;
+  const parent = new Int32Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = (x) => {
+    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+    return x;
+  };
+  const touched = new Uint8Array(n);
   const { from, to, flags } = graph.edge;
   for (let e = 0; e < from.length; e++) {
-    if (flags[e] & bits) { m[from[e]] = 1; m[to[e]] = 1; }
+    if (!(flags[e] & bits)) continue;
+    touched[from[e]] = 1; touched[to[e]] = 1;
+    const a = find(from[e]), b = find(to[e]);
+    if (a !== b) parent[a] = b;
   }
+  const size = new Int32Array(n);
+  let root = -1;
+  for (let i = 0; i < n; i++) {
+    if (!touched[i]) continue;
+    const r = find(i);
+    if (++size[r] > (root >= 0 ? size[root] : 0)) root = r;
+  }
+  m = new Uint8Array(n);
+  if (root >= 0) for (let i = 0; i < n; i++) if (touched[i] && find(i) === root) m[i] = 1;
   index.usable.set(mode, m);
   return m;
 }

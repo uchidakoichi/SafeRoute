@@ -37,3 +37,36 @@ test("snap fails far from usable road", () => {
   assert.equal(nearestNode(idx, g, "car", 35, lon, 300), null);
   assert.notEqual(nearestNode(idx, g, "car", 35, 139.01 + 0.0001, 300), null);
 });
+
+test("nearestNode ignores small islands outside the mode's largest component", () => {
+  // 本線 0-1-2-3（歩き）と、出発地のすぐそばの島 4-5
+  const g = {
+    nodeLat: Float64Array.from([35, 35, 35, 35, 35.0002, 35.0002]),
+    nodeLon: Float64Array.from([139, 139.001, 139.002, 139.003, 139.0001, 139.0002]),
+    edge: {
+      from: Int32Array.from([0, 1, 2, 4]),
+      to: Int32Array.from([1, 2, 3, 5]),
+      flags: Int32Array.from([FLAG.FOOT, FLAG.FOOT, FLAG.FOOT, FLAG.FOOT | FLAG.CAR_FWD]),
+    },
+  };
+  const idx = buildNodeIndex(g);
+  // 島の点 4 が最も近いが、本線の点 0 を選ぶ
+  assert.equal(nearestNode(idx, g, "foot", 35.0002, 139.0001, 300).node, 0);
+  // 車は島の辺しか無いので、その島が車にとっての最大の成分
+  assert.equal(nearestNode(idx, g, "car", 35.0002, 139.0001, 300).node, 4);
+});
+
+test("largest component treats one-way edges as undirected", () => {
+  // 一方通行（車）の 0→1→2 と、逆向きの 3→2。向きに関係なく 1 つの成分
+  const g = {
+    nodeLat: Float64Array.from([35, 35, 35, 35, 35.0005]),
+    nodeLon: Float64Array.from([139, 139.001, 139.002, 139.003, 139.0001]),
+    edge: {
+      from: Int32Array.from([0, 1, 3]),
+      to: Int32Array.from([1, 2, 2]),
+      flags: Int32Array.from([FLAG.CAR_FWD, FLAG.CAR_FWD, FLAG.CAR_BWD]),
+    },
+  };
+  const idx = buildNodeIndex(g);
+  assert.equal(nearestNode(idx, g, "car", 35, 139.0029, 300).node, 3);
+});
