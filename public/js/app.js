@@ -69,8 +69,67 @@ function fillText() {
   $("#sources-heading").textContent = S.sourcesHeading;
   $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
   $("#version").textContent = S.versionLabel(VERSION);
+  $("#about-open").textContent = S.aboutOpen;
+  $("#help-link").textContent = S.helpLink;
+  $("#about-title").textContent = S.aboutTitle;
+  $("#about-sources-heading").textContent = S.sourcesHeading;
+  $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
+    + `<li>${S.aboutNpaProcessed}</li><li>${S.aboutOsmLicense}</li>`;
+  $("#about-help").textContent = S.aboutHelp;
+  $("#about-changelog-summary").textContent = S.aboutChangelog;
+  $("#about-close").textContent = S.aboutClose;
   $("#map").setAttribute("aria-label", S.mapLabel);
   $("#error-close").textContent = S.closeError;
+}
+
+// ---------- このアプリについて ----------
+async function geoStatus() {
+  // 許可を求めずに、使えるかだけを調べる
+  if (!("geolocation" in navigator)) return S.geoStatus.unsupported;
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const p = await navigator.permissions.query({ name: "geolocation" });
+      if (S.geoStatus[p.state]) return S.geoStatus[p.state];
+    }
+  } catch (err) {
+    console.error("permissions:", err);
+  }
+  return S.geoStatus.available;
+}
+
+async function openAbout() {
+  const meta = state.graph && state.graph.meta;
+  const rows = [
+    [S.aboutVersion, VERSION],
+    [S.aboutDataYears, meta ? S.aboutYears(meta.years) : S.aboutDataUnknown],
+    [S.aboutBuiltAt, meta ? meta.builtAt : S.aboutDataUnknown],
+    [S.aboutOsm, meta ? meta.osmTimestamp : S.aboutDataUnknown],
+    [S.aboutGeo, await geoStatus()],
+  ];
+  const list = $("#about-list");
+  list.replaceChildren();
+  for (const [k, v] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    list.append(dt, dd);
+  }
+  if (!$("#about").open) $("#about").showModal();
+}
+
+let changelogLoaded = false;
+async function loadChangelog() {
+  if (changelogLoaded) return;
+  try {
+    const res = await fetch("changelog.txt");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    $("#about-changelog-text").textContent = await res.text();
+    changelogLoaded = true;
+  } catch (err) {
+    console.error("changelog:", err);
+    $("#about-changelog-text").textContent = S.changelogFailed;
+  }
 }
 
 // ---------- 設定 ----------
@@ -306,6 +365,8 @@ async function start() {
   bindSettings();
   bindPoints();
   $("#find").addEventListener("click", runSearch);
+  $("#about-open").addEventListener("click", openAbout);
+  $("#about-changelog").addEventListener("toggle", (e) => { if (e.target.open) loadChangelog(); });
   $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
   $("#acc-toggle").addEventListener("change", (e) => {
     view.setAccidentsVisible(e.target.checked, state.graph && state.graph.accidents);

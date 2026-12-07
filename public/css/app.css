@@ -31,17 +31,15 @@ button, input { font: inherit; }
 .top h1 { font-size: 1.15rem; margin: 0; line-height: 1.3; }
 .tagline { font-size: 0.85rem; font-weight: normal; color: var(--muted); }
 /* 常に見える注意書き: 見出しはスクロールで消え、この帯だけ上に残る。全文を出したまま詰めて置く */
+.sticky-top { position: sticky; top: 0; z-index: 1000; }
 .notice {
-  position: sticky;
-  top: 0;
-  z-index: 1000;
   margin: 0;
   padding: 0.15rem 0.5rem;
   background: var(--warn-bg);
   border-top: 1px solid var(--warn-line);
   border-bottom: 1px solid var(--warn-line);
-  /* 文字を大きくしても狭い画面を埋めないよう、幅に応じて上限を付ける（ページの拡大では一緒に大きくなる） */
-  font-size: min(0.8rem, 3.5vw);
+  /* rem だけで指定し、利用者の文字サイズ設定に合わせて大きくなる。帯は余白と行間で詰める */
+  font-size: 0.8rem;
   line-height: 1.25;
 }
 .error {
@@ -49,7 +47,7 @@ button, input { font: inherit; }
   flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem 0.6rem;
-  margin: 0.3rem 0 0;
+  margin: 0;
   padding: 0.3rem 0.6rem;
   background: var(--err-bg);
   color: var(--err-fg);
@@ -206,9 +204,20 @@ body.picking #map { cursor: crosshair; }
 /* 広い画面: 左に入力、右に地図 */
 @media (min-width: 900px) {
   .app { display: grid; grid-template-columns: minmax(22rem, 28rem) 1fr; grid-template-rows: auto auto 1fr; height: 100vh; }
-  .top, .notice { grid-column: 1 / -1; }
-  .notice { position: static; }
+  .top, .sticky-top { grid-column: 1 / -1; }
+  .sticky-top { position: static; }
   .panel { overflow-y: auto; border-right: 1px solid var(--line); }
   .map-wrap { min-height: 0; }
   #map { height: 100%; min-height: 0; }
 }
+
+/* このアプリについて */
+#about { max-width: min(36rem, 94vw); max-height: 90vh; overflow-y: auto; border: 2px solid var(--line); border-radius: 10px; padding: 0.8rem 1rem; }
+#about h2 { font-size: 1.1rem; margin: 0 0 0.4rem; }
+#about h3 { font-size: 1rem; margin: 0.8rem 0 0.2rem; }
+#about dl { margin: 0; }
+#about dt { font-weight: bold; margin-top: 0.4rem; }
+#about dd { margin: 0; }
+#about pre { white-space: pre-wrap; font: inherit; font-size: 0.9rem; }
+#about-close { margin-top: 0.8rem; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
