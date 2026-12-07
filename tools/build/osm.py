@@ -80,8 +80,9 @@ def parse_overpass_response(body: bytes) -> dict:
     return data
 
 
-def fetch_overpass(bbox, out_path: str) -> None:
-    data = urllib.parse.urlencode({"data": overpass_query(bbox)}).encode("utf-8")
+def fetch_overpass(bbox, out_path: str, query: str = None) -> None:
+    """Overpass に問い合わせ、応答を検めてから out_path へ置き換えで書く。query の既定は道路網。"""
+    data = urllib.parse.urlencode({"data": query or overpass_query(bbox)}).encode("utf-8")
     req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": "SafeRoute-build"})
     with urllib.request.urlopen(req, timeout=300) as res:
         body = res.read()

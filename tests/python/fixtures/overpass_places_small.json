@@ -1,0 +1,394 @@
+{
+ "version": 0.6,
+ "osm3s": {
+  "timestamp_osm_base": "2026-12-08T00:00:00Z"
+ },
+ "elements": [
+  {
+   "type": "node",
+   "id": 1,
+   "lat": 35.31,
+   "lon": 139.41,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "羽鳥一丁目"
+   }
+  },
+  {
+   "type": "node",
+   "id": 2,
+   "lat": 35.3104,
+   "lon": 139.41,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "羽鳥一丁目"
+   }
+  },
+  {
+   "type": "way",
+   "id": 3,
+   "center": {
+    "lat": 35.315,
+    "lon": 139.415
+   },
+   "tags": {
+    "place": "quarter",
+    "name": "大庭"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 4,
+   "center": {
+    "lat": 35.305,
+    "lon": 139.43
+   },
+   "tags": {
+    "place": "suburb",
+    "name": "辻堂"
+   }
+  },
+  {
+   "type": "node",
+   "id": 5,
+   "lat": 35.312,
+   "lon": 139.412,
+   "tags": {
+    "highway": "traffic_signals",
+    "name": "羽鳥交差点"
+   }
+  },
+  {
+   "type": "node",
+   "id": 6,
+   "lat": 35.3125,
+   "lon": 139.4125,
+   "tags": {
+    "highway": "traffic_signals",
+    "name": "羽鳥交差点"
+   }
+  },
+  {
+   "type": "node",
+   "id": 7,
+   "lat": 35.319,
+   "lon": 139.419,
+   "tags": {
+    "highway": "traffic_signals",
+    "name": "羽鳥交差点"
+   }
+  },
+  {
+   "type": "node",
+   "id": 8,
+   "lat": 35.300999999999995,
+   "lon": 139.391,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "海の上"
+   }
+  },
+  {
+   "type": "node",
+   "id": 9,
+   "lat": 35.33,
+   "lon": 139.41,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "戸塚町"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 10,
+   "center": {
+    "lat": 35.33,
+    "lon": 139.41
+   },
+   "tags": {
+    "boundary": "administrative",
+    "admin_level": "8",
+    "place": "suburb",
+    "name": "戸塚区"
+   }
+  },
+  {
+   "type": "node",
+   "id": 11,
+   "lat": 35.311,
+   "lon": 139.411,
+   "tags": {
+    "place": "city",
+    "name": "A市"
+   }
+  },
+  {
+   "type": "node",
+   "id": 12,
+   "lat": 35.311,
+   "lon": 139.411,
+   "tags": {
+    "place": "neighbourhood"
+   }
+  },
+  {
+   "type": "node",
+   "id": 13,
+   "lat": 35.5,
+   "lon": 139.411,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "範囲の外"
+   }
+  },
+  {
+   "type": "node",
+   "id": 14,
+   "lat": 35.311,
+   "lon": 139.411,
+   "tags": {
+    "highway": "traffic_signals"
+   }
+  },
+  {
+   "type": "node",
+   "id": 15,
+   "lat": 35.3101,
+   "lon": 139.4101,
+   "tags": {
+    "place": "suburb",
+    "name": "羽鳥一丁目"
+   }
+  },
+  {
+   "type": "node",
+   "id": 16,
+   "lat": 35.301,
+   "lon": 139.401,
+   "tags": {
+    "place": "neighbourhood",
+    "name": "中庭"
+   }
+  },
+  {
+   "type": "relation",
+   "id": 101,
+   "tags": {
+    "boundary": "administrative",
+    "admin_level": "7",
+    "name": "A市"
+   },
+   "members": [
+    {
+     "type": "way",
+     "ref": 2010,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 35.3,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.3,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.42
+      }
+     ]
+    },
+    {
+     "type": "way",
+     "ref": 2011,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 35.32,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.3,
+       "lon": 139.4
+      }
+     ]
+    },
+    {
+     "type": "way",
+     "ref": 2012,
+     "role": "inner",
+     "geometry": [
+      {
+       "lat": 35.3005,
+       "lon": 139.4005
+      },
+      {
+       "lat": 35.3005,
+       "lon": 139.4015
+      },
+      {
+       "lat": 35.3015,
+       "lon": 139.4015
+      },
+      {
+       "lat": 35.3015,
+       "lon": 139.4005
+      },
+      {
+       "lat": 35.3005,
+       "lon": 139.4005
+      }
+     ]
+    },
+    {
+     "type": "node",
+     "ref": 5,
+     "role": "admin_centre",
+     "lat": 35.31,
+     "lon": 139.41
+    }
+   ]
+  },
+  {
+   "type": "relation",
+   "id": 102,
+   "tags": {
+    "boundary": "administrative",
+    "admin_level": "7",
+    "name": "B市",
+    "place": "city"
+   },
+   "members": [
+    {
+     "type": "way",
+     "ref": 2020,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 35.3,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.3,
+       "lon": 139.44
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.44
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.3,
+       "lon": 139.42
+      }
+     ]
+    },
+    {
+     "type": "node",
+     "ref": 5,
+     "role": "admin_centre",
+     "lat": 35.31,
+     "lon": 139.41
+    }
+   ]
+  },
+  {
+   "type": "relation",
+   "id": 103,
+   "tags": {
+    "boundary": "administrative",
+    "admin_level": "7",
+    "name": "横浜市"
+   },
+   "members": [
+    {
+     "type": "way",
+     "ref": 2030,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 35.32,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.44
+      },
+      {
+       "lat": 35.34,
+       "lon": 139.44
+      },
+      {
+       "lat": 35.34,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.4
+      }
+     ]
+    },
+    {
+     "type": "node",
+     "ref": 5,
+     "role": "admin_centre",
+     "lat": 35.31,
+     "lon": 139.41
+    }
+   ]
+  },
+  {
+   "type": "relation",
+   "id": 104,
+   "tags": {
+    "boundary": "administrative",
+    "admin_level": "8",
+    "name": "戸塚区",
+    "place": "suburb"
+   },
+   "members": [
+    {
+     "type": "way",
+     "ref": 2040,
+     "role": "outer",
+     "geometry": [
+      {
+       "lat": 35.32,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.34,
+       "lon": 139.42
+      },
+      {
+       "lat": 35.34,
+       "lon": 139.4
+      },
+      {
+       "lat": 35.32,
+       "lon": 139.4
+      }
+     ]
+    },
+    {
+     "type": "node",
+     "ref": 5,
+     "role": "admin_centre",
+     "lat": 35.31,
+     "lon": 139.41
+    }
+   ]
+  }
+ ]
+}
