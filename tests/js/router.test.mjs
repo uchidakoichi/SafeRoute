@@ -1,0 +1,151 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseData } from "../../public/js/data.js";
+import { edgeWeight, findRoute, planRoutes } from "../../public/js/router.js";
+
+const raw = JSON.parse(readFileSync(new URL("./fixtures/small-graph.json", import.meta.url), "utf8"));
+// 毎回新しいグラフを作る（キャッシュや書き換えがテスト間で混ざらないように）
+function load(edit) {
+  const r = structuredClone(raw);
+  if (edit) edit(r);
+  return parseData({ meta: r.meta, graph: r.graph, accidents: r.accidents });
+}
+
+const A = { lat: 35.0, lon: 139.0 };
+const C = { lat: 35.0, lon: 139.002 };
+const E = { lat: 34.999, lon: 139.001 };
+const ISLAND = { lat: 35.01, lon: 139.0105 };
+const ALL = 7;
+
+test("edgeWeight sums severity weights of matching categories", () => {
+  const g = load();
+  assert.equal(edgeWeight(g, 0, ALL), 4); // 死亡 3 + 負傷 1
+  assert.equal(edgeWeight(g, 0, 4), 1); // 車: 負傷 1 件だけ
+  assert.equal(edgeWeight(g, 2, ALL), 0);
+  assert.equal(edgeWeight(g, 0, 0), 0);
+});
+
+test("shortest ignores accidents", () => {
+  const g = load();
+  const r = findRoute(g, { mode: "foot", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.deepEqual(r.edges, [0, 1]);
+  assert.deepEqual(r.dirs, [1, 1]);
+  assert.equal(r.distanceM, 200);
+  assert.ok(Math.abs(r.timeS - 200 / (4.8 / 3.6)) < 1e-6);
+});
+
+test("safer avoids accident edges", () => {
+  const g = load();
+  const res = planRoutes(g, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "ok");
+  assert.deepEqual(res.shortest.edges, [0, 1]);
+  assert.deepEqual(res.safer.edges, [2, 3]);
+  assert.equal(res.safer.distanceM, 240);
+  assert.equal(res.safer.accidentCount, 0);
+  assert.equal(res.detourCapped, false);
+});
+
+test("no categories gives shortest", () => {
+  const g = load();
+  const res = planRoutes(g, { mode: "foot", from: A, to: C, categories: 0, safetyLevel: "strong" });
+  assert.equal(res.status, "ok");
+  assert.deepEqual(res.safer.edges, res.shortest.edges);
+  // 件数は全種類で数える
+  assert.equal(res.shortest.accidentCount, 2);
+});
+
+test("foot can go against oneway, car cannot", () => {
+  const g = load();
+  const foot = findRoute(g, { mode: "foot", fromNode: 0, toNode: 4, categories: ALL, safety: 0 });
+  assert.deepEqual(foot.edges, [4]);
+  assert.deepEqual(foot.dirs, [-1]);
+  const bike = findRoute(g, { mode: "bike", fromNode: 0, toNode: 4, categories: ALL, safety: 0 });
+  assert.deepEqual(bike.edges, [0, 5]);
+  const car = findRoute(g, { mode: "car", fromNode: 0, toNode: 4, categories: ALL, safety: 0 });
+  assert.deepEqual(car.edges, [0, 5]);
+  assert.deepEqual(car.dirs, [1, -1]);
+  assert.equal(car.timeS, 20); // 36 km/h = 10 m/s
+  // 順方向なら車も一方通行を通れる
+  const carFwd = findRoute(g, { mode: "car", fromNode: 4, toNode: 0, categories: ALL, safety: 0 });
+  assert.deepEqual(carFwd.edges, [4]);
+});
+
+test("turn ban respected", () => {
+  const g = load();
+  const car = findRoute(g, { mode: "car", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.deepEqual(car.edges, [2, 3]);
+  const foot = findRoute(g, { mode: "foot", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.deepEqual(foot.edges, [0, 1]);
+  const noBan = load((r) => { r.graph.turnBans = []; });
+  const car2 = findRoute(noBan, { mode: "car", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.deepEqual(car2.edges, [0, 1]);
+});
+
+test("car does not U-turn on the same edge except at a dead end", () => {
+  // B→E→B の U ターンで禁止を抜けない: E には E→A の出口があるので U ターン不可
+  const g = load((r) => { r.graph.edges.flags[2] = 0; r.graph.edges.flags[3] = 0; });
+  const car = findRoute(g, { mode: "car", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.equal(car, null);
+  // E→A を消すと E は行き止まりになり、そこでの U ターンは許す
+  const dead = load((r) => {
+    r.graph.edges.flags[2] = 0; r.graph.edges.flags[3] = 0; r.graph.edges.flags[4] = 1;
+  });
+  const car2 = findRoute(dead, { mode: "car", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  assert.deepEqual(car2.edges, [0, 5, 5, 1]);
+  assert.deepEqual(car2.dirs, [1, -1, 1, 1]);
+});
+
+test("detour cap halves safety", () => {
+  // 迂回路を 320 m（最短の 1.6 倍）にし、E を通る 280 m の道は消す
+  const g = load((r) => {
+    r.graph.edges.len[2] = 160; r.graph.edges.len[3] = 160;
+    r.graph.edges.flags[4] = 0; r.graph.edges.flags[5] = 0;
+  });
+  const res = planRoutes(g, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "strong" });
+  assert.equal(res.status, "ok");
+  assert.ok(res.safer.distanceM <= res.shortest.distanceM * 1.5);
+  assert.ok(res.detourCapped || res.safetyUsed < 8);
+  assert.deepEqual(res.safer.edges, [0, 1]);
+});
+
+test("detour within cap keeps the requested safety", () => {
+  const g = load();
+  const res = planRoutes(g, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "strong" });
+  assert.equal(res.safetyUsed, 8);
+  assert.equal(res.detourCapped, false);
+});
+
+test("same start and goal", () => {
+  const g = load();
+  const res = planRoutes(g, { mode: "foot", from: A, to: { lat: 35.00001, lon: 139.00001 }, categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "same");
+});
+
+test("unreachable returns null", () => {
+  const g = load();
+  assert.equal(findRoute(g, { mode: "foot", fromNode: 0, toNode: 5, categories: ALL, safety: 0 }), null);
+  const res = planRoutes(g, { mode: "foot", from: A, to: ISLAND, categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "unreachable");
+});
+
+test("snap fails far from usable road", () => {
+  const g = load();
+  const far = { lat: 35.1, lon: 139.1 };
+  assert.equal(planRoutes(g, { mode: "foot", from: far, to: C, categories: ALL, safetyLevel: "mid" }).status, "snapFailedFrom");
+  assert.equal(planRoutes(g, { mode: "foot", from: A, to: far, categories: ALL, safetyLevel: "mid" }).status, "snapFailedTo");
+  // 車の通れない道しか近くにない
+  const footOnly = load((r) => { r.graph.edges.flags = r.graph.edges.flags.map(() => 1); });
+  assert.equal(planRoutes(footOnly, { mode: "car", from: A, to: C, categories: ALL, safetyLevel: "mid" }).status, "snapFailedFrom");
+});
+
+test("counts are unweighted", () => {
+  const g = load();
+  const r = findRoute(g, { mode: "foot", fromNode: 0, toNode: 2, categories: ALL, safety: 0 });
+  // 事故 1 は e0 と e1 の両方に結び付いているが 1 件と数える
+  assert.equal(r.accidentCount, 2);
+  assert.equal(r.fatalCount, 1);
+  const car = findRoute(g, { mode: "foot", fromNode: 0, toNode: 2, categories: 4, safety: 0 });
+  assert.equal(car.accidentCount, 1);
+  assert.equal(car.fatalCount, 0);
+});
