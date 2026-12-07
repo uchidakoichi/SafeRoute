@@ -7,7 +7,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from build.build_data import write_outputs  # noqa: E402
+from build.build_data import write_outputs, unattached_exceeds  # noqa: E402
 from build.osm import Edge, Graph, FOOT, BIKE_FWD, CAR_FWD  # noqa: E402
 
 
@@ -55,6 +55,11 @@ class OutputsTest(unittest.TestCase):
         self.assertEqual(ac["items"][0], [35.3001, 139.4002, 201905, 5, 1])
         self.assertEqual(len(ac["items"]), 2)
         self.assertEqual(me["years"], [2019, 2020])
+
+    def test_unattached_threshold(self):
+        self.assertFalse(unattached_exceeds(100, 10))
+        self.assertTrue(unattached_exceeds(100, 11))
+        self.assertFalse(unattached_exceeds(0, 0))
 
 
 if __name__ == "__main__":

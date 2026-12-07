@@ -22,6 +22,11 @@ SOURCES = [
 ]
 
 
+def unattached_exceeds(total, unattached, limit=0.10):
+    """結び付かなかった事故が全体の limit（既定 1 割）を超えたか。"""
+    return total > 0 and unattached > total * limit
+
+
 def _microdeg(v):
     return int(round(v * 1e6))
 
@@ -139,6 +144,9 @@ def main(argv=None):
         size = os.path.getsize(os.path.join(OUT_DIR, name))
         print("%s: %d バイト（%.2f MiB）" % (name, size, size / 1048576.0))
         too_big = too_big or size >= MAX_BYTES
+    if unattached_exceeds(total, un):
+        print("エラー: 結び付かなかった事故が全体の 1 割を超えています（%.1f%%）" % pct, file=sys.stderr)
+        return 1
     return 1 if too_big else 0
 
 

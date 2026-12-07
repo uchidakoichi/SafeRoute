@@ -195,6 +195,28 @@ class GraphTest(unittest.TestCase):
         # no_left_turn は 1 組、only_straight_on は 2 組
         self.assertEqual(len(g.turn_bans), 3)
 
+    def test_conditional_restriction_applied_as_always(self):
+        osm = load()
+        for el in osm["elements"]:
+            t = el.get("tags", {})
+            if el["type"] == "relation" and t.get("restriction") == "no_left_turn":
+                del t["restriction"]
+                t["restriction:conditional"] = "no_left_turn @ (07:00-09:00; 16:00-18:00)"
+        g = build_graph(osm)
+        f, _ = find_edge(g, osm, 5, 1)
+        t, _ = find_edge(g, osm, 1, 2)
+        self.assertIn((f, t), g.turn_bans)
+        self.assertEqual(len(g.turn_bans), 3)
+        self.assertEqual(g.restriction_notes["conditional_as_always"], 1)
+        self.assertEqual(g.skipped_restrictions["unsupported"], 0)
+
+    def test_conditional_without_restriction_value_unsupported(self):
+        osm = load()
+        osm["elements"].append({"type": "relation", "id": 905, "members": [],
+                                "tags": {"type": "restriction", "restriction:hgv": "no_left_turn"}})
+        g = build_graph(osm)
+        self.assertEqual(g.skipped_restrictions["unsupported"], 1)
+
     def test_only_straight_on_expands(self):
         osm = load()
         g = build_graph(osm)

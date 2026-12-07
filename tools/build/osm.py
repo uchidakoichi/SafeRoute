@@ -235,8 +235,23 @@ def build_graph(osm: dict) -> Graph:
     return g
 
 
+_COND_RESTRICTION_KEYS = ("restriction:conditional", "restriction:motorcar:conditional",
+                          "restriction:motor_vehicle:conditional", "restriction:vehicle:conditional")
+
+
+def _conditional_kind(tags: dict) -> str:
+    """時間帯つきの規制（"no_right_turn @ (07:00-09:00)"）から、@ の前の値を取り出す。
+    複数あれば最初の no_*/only_*。無ければ空文字。"""
+    for k in _COND_RESTRICTION_KEYS:
+        for part in tags.get(k, "").split(";"):
+            v = part.split("@")[0].strip()
+            if v.startswith("no_") or v.startswith("only_"):
+                return v
+    return ""
+
+
 def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> None:
-    notes = {"conservative_through_via": 0}
+    notes = {"conservative_through_via": 0, "conditional_as_always": 0}
     skipped = {"via_way": 0, "except_motorcar": 0, "unresolved": 0, "unsupported": 0}
     bans = []
     seen = set()
@@ -254,6 +269,10 @@ def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> N
         if tags.get("type") != "restriction":
             continue
         kind = tags.get("restriction", "")
+        conditional = False
+        if not kind:
+            kind = _conditional_kind(tags)
+            conditional = bool(kind)
         if not (kind.startswith("no_") or kind.startswith("only_")):
             skipped["unsupported"] += 1
             continue
@@ -276,6 +295,8 @@ def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> N
         if not f_edges or not t_edges:
             skipped["unresolved"] += 1
             continue
+        if conditional:
+            notes["conditional_as_always"] += 1  # 時間帯を無視して常に有効とみなす（安全側）
         through = len(f_edges) > 1 or len(t_edges) > 1
         if kind.startswith("no_"):
             # 通り抜ける way は向きを決められないので、全組み合わせを禁止にする（安全側）
