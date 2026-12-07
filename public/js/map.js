@@ -53,6 +53,7 @@ export function createMap(el, { onClick } = {}) {
   const renderer = L.canvas({ padding: 0.5 });
   let accidentLayer = null;
   let accidentsVisible = false;
+  let accidentsInteractive = true;
 
   map.on("click", (e) => onClick && onClick(e.latlng));
 
@@ -88,6 +89,12 @@ export function createMap(el, { onClick } = {}) {
       }
     },
     focus(p) { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15)); },
+    // 「地図で選ぶ」の間は事故の点がタップを取らないようにする（canvas は options.interactive を見る）
+    setAccidentsInteractive(on) {
+      accidentsInteractive = on;
+      if (!on) map.closePopup();
+      if (accidentLayer) accidentLayer.eachLayer((m) => { m.options.interactive = on; });
+    },
     setAccidentsVisible(visible, accidents) {
       accidentsVisible = visible;
       if (visible && !accidentLayer && accidents) {
@@ -97,7 +104,9 @@ export function createMap(el, { onClick } = {}) {
           for (let i = 0; i < accidents.length; i++) {
             const a = accidents[i];
             if (a[4] !== sev) continue;
-            const m = L.circleMarker([a[0], a[1]], { ...(sev === 1 ? STYLE.fatal : STYLE.injury), renderer });
+            const m = L.circleMarker([a[0], a[1]], {
+              ...(sev === 1 ? STYLE.fatal : STYLE.injury), renderer, interactive: accidentsInteractive,
+            });
             m._accident = a;
             markers.push(m);
           }

@@ -5,7 +5,7 @@ import { CATEGORY, SAFETY_LEVELS } from "./config.js";
 import { loadSettings, saveSettings, withMode } from "./settings.js";
 import { loadData } from "./data.js";
 import { planRoutes } from "./router.js";
-import { searchAddress } from "./geocode.js";
+import { searchAddress, createRequestGuard } from "./geocode.js";
 import { createMap } from "./map.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -13,7 +13,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 function showError(text) {
   const el = $("#error");
   if (!el) return;
-  el.textContent = text;
+  $("#error-text").textContent = text;
   el.hidden = false;
 }
 
@@ -70,6 +70,7 @@ function fillText() {
   $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
   $("#version").textContent = S.versionLabel(VERSION);
   $("#map").setAttribute("aria-label", S.mapLabel);
+  $("#error-close").textContent = S.closeError;
 }
 
 // ---------- 設定 ----------
@@ -82,7 +83,7 @@ function renderSettings() {
 
 function setSettings(next) {
   state.settings = next;
-  if (!saveSettings(next)) setStatus(S.settingsNotSaved);
+  if (!saveSettings(next)) showError(S.settingsNotSaved);
   renderSettings();
   if (state.points.from && state.points.to && state.graph) runSearch();
 }
@@ -111,6 +112,7 @@ function renderPoints() {
     pickBtn.setAttribute("aria-pressed", String(state.pick === which));
   }
   document.body.classList.toggle("picking", !!state.pick);
+  view.setAccidentsInteractive(!state.pick);
   $("#pick-prompt").textContent = state.pick ? S.pickPrompt[state.pick] : "";
   $("#pick-prompt").hidden = !state.pick;
   view.setPoints(state.points.from, state.points.to);
@@ -170,15 +172,19 @@ function useCurrent(which) {
   );
 }
 
+const searchGuard = createRequestGuard();
+
 async function doSearch(which) {
   const box = $(`#pt-${which}`);
   const q = $(".search-input", box).value;
   const list = $(".search-results", box);
   const msg = $(".search-msg", box);
+  const token = searchGuard.next(which);
   list.replaceChildren();
   if (!q.trim()) { msg.textContent = ""; return; }
   msg.textContent = S.searching;
   const results = await searchAddress(q);
+  if (!searchGuard.isLatest(which, token)) return; // 後から出した検索がある
   if (results.error) { msg.textContent = S.searchFailed; return; }
   if (!results.length) { msg.textContent = S.searchNone; return; }
   msg.textContent = S.searchResults(results.length);
@@ -228,16 +234,21 @@ function runSearch() {
   $("#find").disabled = true;
   // 「探しています」を描いてから計算する
   requestAnimationFrame(() => setTimeout(() => {
+    let r;
     try {
-      showResult(planRoutes(state.graph, {
+      r = planRoutes(state.graph, {
         mode: state.settings.mode,
         from, to,
         categories: state.settings.categories,
         safetyLevel: state.settings.safetyLevel,
-      }));
+      });
+    } catch (err) {
+      setStatus("");
+      throw err; // window.onerror が画面に文を出す
     } finally {
       $("#find").disabled = !state.graph;
     }
+    showResult(r);
   }, 0));
 }
 
@@ -295,6 +306,7 @@ async function start() {
   bindSettings();
   bindPoints();
   $("#find").addEventListener("click", runSearch);
+  $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
   $("#acc-toggle").addEventListener("change", (e) => {
     view.setAccidentsVisible(e.target.checked, state.graph && state.graph.accidents);
     $("#acc-legend").hidden = !e.target.checked;

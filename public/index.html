@@ -11,9 +11,12 @@
 <div class="app">
   <header class="top">
     <h1><span id="app-name"></span> <span id="app-tagline" class="tagline"></span></h1>
-    <p id="notice" class="notice" role="note"></p>
-    <p id="error" class="error" role="alert" hidden></p>
+    <div id="error" class="error" role="alert" hidden>
+      <p id="error-text"></p>
+      <button type="button" id="error-close"></button>
+    </div>
   </header>
+  <p id="notice" class="notice" role="note"></p>
 
   <main class="panel">
     <fieldset class="group">
@@ -125,7 +128,7 @@
 
   <section class="map-wrap">
     <p id="pick-prompt" class="pick-prompt" role="status" hidden></p>
-    <div id="map" role="application"></div>
+    <div id="map"></div>
   </section>
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>

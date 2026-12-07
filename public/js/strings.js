@@ -91,11 +91,12 @@ export const S = {
   dataFormatUnsupported: "データの形式がこのアプリの版と合いません。ページを読み込み直してください。ルートは探せません。",
   dataCorrupt: "データが壊れているため読み込めませんでした。ルートは探せません。",
   unexpectedError: "思わぬエラーが起きました。ページを読み込み直してください。続くときは、ブラウザのコンソールの内容を添えて知らせてください。",
+  closeError: "閉じる",
   settingsNotSaved: "設定をこのブラウザに保存できませんでした（次回は既定に戻ります）。",
 
   attrGsi: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
   attrOsm: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）',
-  attrNpa: "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成",
+  attrNpa: "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成（公共データ利用規約 PDL1.0）",
   attrLeaflet: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）',
   sourcesHeading: "出典",
   versionLabel: (v) => `版 ${v}`,

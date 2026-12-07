@@ -43,3 +43,16 @@ export async function searchAddress(q, fetchFn = fetch) {
   }
   return result(out, false);
 }
+
+// 欄（from/to）ごとに最新の検索だけを生かす。古い応答は isLatest が false
+export function createRequestGuard() {
+  const latest = new Map();
+  return {
+    next(key) {
+      const n = (latest.get(key) || 0) + 1;
+      latest.set(key, n);
+      return n;
+    },
+    isLatest(key, token) { return latest.get(key) === token; },
+  };
+}

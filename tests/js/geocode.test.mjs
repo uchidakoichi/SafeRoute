@@ -44,3 +44,15 @@ test("geocode empty query does not fetch", async () => {
   assert.equal(r.error, false);
   assert.equal(calls.length, 0);
 });
+
+test("request guard keeps only the latest request per key", async () => {
+  const { createRequestGuard } = await import("../../public/js/geocode.js");
+  const g = createRequestGuard();
+  const a1 = g.next("from");
+  const b1 = g.next("to");
+  const a2 = g.next("from");
+  assert.equal(g.isLatest("from", a1), false);
+  assert.equal(g.isLatest("from", a2), true);
+  assert.equal(g.isLatest("to", b1), true);
+  assert.equal(g.isLatest("other", a2), false);
+});
