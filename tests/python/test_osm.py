@@ -95,6 +95,21 @@ class ModeFlagsTest(unittest.TestCase):
         self.assertEqual(mode_flags({"highway": "residential", "junction": "roundabout"}),
                          FOOT | BIKE_FWD | CAR_FWD)
 
+    def test_vehicle_no_closes_bike_and_car(self):
+        self.assertEqual(mode_flags({"highway": "residential", "vehicle": "no"}), FOOT)
+        # より細かい指定が優先する
+        self.assertEqual(mode_flags({"highway": "residential", "vehicle": "no", "bicycle": "yes"}),
+                         FOOT | BIKE_FWD | BIKE_BWD)
+
+    def test_motor_vehicle_or_motorcar_private_closes_car(self):
+        both = FOOT | BIKE_FWD | BIKE_BWD
+        self.assertEqual(mode_flags({"highway": "residential", "motor_vehicle": "private"}), both)
+        self.assertEqual(mode_flags({"highway": "residential", "motorcar": "private"}), both)
+        self.assertEqual(mode_flags({"highway": "residential", "motor_vehicle": "private",
+                                     "motorcar": "destination"}), both | CAR_FWD | CAR_BWD)
+        self.assertEqual(mode_flags({"highway": "residential", "motor_vehicle": "no",
+                                     "motorcar": "yes"}), both | CAR_FWD | CAR_BWD)
+
     def test_motorroad_and_foot_no(self):
         self.assertEqual(mode_flags({"highway": "trunk", "motorroad": "yes"}), CAR_FWD | CAR_BWD)
         self.assertEqual(mode_flags({"highway": "primary", "foot": "no"}),

@@ -112,12 +112,19 @@ def mode_flags(tags: dict) -> int:
     hw = tags.get("highway")
     if not hw or hw in NO_ACCESS_HIGHWAYS:
         return 0
-    access_closed = tags.get("access") in ("no", "private")
 
     def open_for(*keys) -> bool:
-        if any(tags.get(k) in _ALLOWED for k in keys):
-            return True
-        return not access_closed
+        """keys は一般→細かいの順（例: vehicle, motor_vehicle, motorcar）。
+
+        access から始めて、いちばん細かい指定が決める。yes などなら通れる、no／private なら通れない。
+        """
+        for k in reversed(("access",) + keys):
+            v = tags.get(k)
+            if v in _ALLOWED:
+                return True
+            if v in ("no", "private"):
+                return False
+        return True
 
     is_motorway = hw in ("motorway", "motorway_link")
     motorroad = tags.get("motorroad") == "yes"
@@ -126,16 +133,16 @@ def mode_flags(tags: dict) -> int:
 
     flags = 0
     # 歩き
-    if not is_motorway and not motorroad and tags.get("foot") != "no" and open_for("foot"):
+    if not is_motorway and not motorroad and open_for("foot"):
         flags |= FOOT
 
     # 自転車
-    bike_ok = not is_motorway and not motorroad and hw != "steps" and tags.get("bicycle") != "no"
+    bike_ok = not is_motorway and not motorroad and hw != "steps"
     if tags.get("footway") == "sidewalk":
         bike_ok = False
     if bike_ok and hw in BIKE_ONLY_IF_TAGGED and tags.get("bicycle") not in _BIKE_TAGGED:
         bike_ok = False
-    if bike_ok and open_for("bicycle"):
+    if bike_ok and open_for("vehicle", "bicycle"):
         b_ow = ow
         if tags.get("oneway:bicycle") == "no":
             b_ow = 0
@@ -147,13 +154,13 @@ def mode_flags(tags: dict) -> int:
             flags |= BIKE_BWD
 
     # 車
-    car_ok = hw in CAR_HIGHWAYS and tags.get("motor_vehicle") != "no" and tags.get("motorcar") != "no"
+    car_ok = hw in CAR_HIGHWAYS
     if car_ok:
         for k in _CONDITIONAL_KEYS:
             if tags.get(k, "").strip().startswith("no @"):
                 car_ok = False
                 break
-    if car_ok and open_for("motor_vehicle", "motorcar"):
+    if car_ok and open_for("vehicle", "motor_vehicle", "motorcar"):
         c_ow = ow
         if tags.get("oneway") is None and (roundabout or hw == "motorway"):
             c_ow = 1

@@ -31,8 +31,9 @@ python3 -m tools.build.build_data --refresh  # 元データを取り直して作
 - 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年）と、Overpass API（`https://overpass-api.de/api/interpreter`）の OpenStreetMap の道路。`data/raw/` に置かれます（.gitignore 済み）。
 - 出力: `public/data/fujisawa/` の `meta.json`・`graph.json`・`accidents.json`（`formatVersion` 1）。コミットします。1 ファイルが 25 MiB 以上になると終了コード 1 で止まります（Cloudflare の上限）。
 - 結び付かない事故が全体の 1 割を超えると止まります。
-- 今回のデータ（作成 2026-12-07）:
-  - 事故 21,033 件。うち道に結び付かなかったのは 364 件（1.7%）。
+- 今回のデータ（作成 2026-12-08）:
+  - 辺 120,124 本、点 90,223 個。
+  - 事故 21,033 件。うち道に結び付かなかったのは 364 件（1.7%）。結び付いた事故は、半径 20 m 以内のすべての辺に結び付くので、事故と辺の結び付きは 146,821 本（1 件あたり平均 7.1 本）。
   - 右左折の禁止は 235 件。
   - 使えなかった規制: way を経由する規制（`via_way`）7 件、`except=motorcar` 付き 15 件、相手が見つからなかったもの 34 件、未対応の種類 33 件。
   - 時刻だけが条件の規制（`restriction:conditional` のみで `restriction` が無いもの）35 件は、常にある規制として扱っています。
@@ -44,7 +45,7 @@ python3 -m tools.build.build_data --refresh  # 元データを取り直して作
 | 名前 | 値 | 理由 | 置き場所 |
 | --- | --- | --- | --- |
 | 範囲（南・西・北・東） | 35.28, 139.39, 35.45, 139.54 | 藤沢市の全域を含む四角として決めた | `tools/build/config.py` `BBOX` |
-| 事故を辺に結び付ける半径 r | 20 m | 事故の位置の誤差と道の幅を見込んだ目安 | `tools/build/config.py` `ATTACH_RADIUS_M` |
+| 事故を辺に結び付ける半径 r | 20 m | 事故の位置の誤差と道の幅を見込んだ目安。1 件の事故は、半径内にある**すべての**辺に結び付ける（手段の区別なし。交差点の事故は、そこに集まるどの道にも重さとして効く）。ルートの件数は同じ事故を 1 回だけ数える | `tools/build/config.py` `ATTACH_RADIUS_M` |
 | 事故の重み | 死亡事故 3、負傷事故 1 | 本票は死亡と負傷の 2 区分だけで、重傷は区別できない。死亡を重く数えるだけにした | `public/js/config.js` `SEVERITY_WEIGHT` |
 | 安全重視度 | 弱 0.5／中 2／強 8（既定は中） | 事故 1 件を何 m の遠回りに相当させるかの目安 | `public/js/config.js` `SAFETY_LEVELS` |
 | 遠回りの上限 | 最短の 1.5 倍 | 避けるために遠回りしすぎないため | `public/js/config.js` `MAX_DETOUR` |
@@ -86,4 +87,4 @@ python3 -m tools.build.build_data --refresh  # 元データを取り直して作
 npx wrangler deploy
 ```
 
-初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満が条件です（いちばん大きい `graph.json` は約 13 MB）。
+初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満が条件です（いちばん大きい `graph.json` は約 14.4 MB）。
