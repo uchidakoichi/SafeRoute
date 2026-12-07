@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## コマンド
 
 ```
-python3 -m tools.build.build_data [--refresh]   # public/data/fujisawa/*.json を作り直す（--refresh は元データを取り直す）
+python3 -m tools.build.build_data [--refresh] [--places-only]   # public/data/fujisawa/*.json を作り直す（--refresh は元データを取り直す、--places-only は places.json だけ）
 npm test                                         # node --test tests/js/*.test.mjs（ディレクトリ指定は不可）
 python3 -m unittest discover -s tests/python     # Python のテスト
 node --test tests/js/router.test.mjs             # JS を 1 ファイルだけ
@@ -18,7 +18,7 @@ npx wrangler deploy                              # Cloudflare へ出す（wrangl
 
 ## データの流れ
 
-警察庁の本票 CSV（2019〜2025）と Overpass の OSM 道路 → `tools/build`（`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`build_data.py` 入口）→ `public/data/fujisawa/{meta,graph,accidents}.json`（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js` が読み込んで検証 → `router.js`（DOM に触れない純粋関数。辺の状態で探すダイクストラ、右左折禁止を反映）→ `map.js`（Leaflet の描画）と `app.js`（画面の組み立て）。
+警察庁の本票 CSV（2019〜2025）と Overpass の OSM 道路 → `tools/build`（`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`build_data.py` 入口）→ `public/data/fujisawa/{meta,graph,accidents}.json`。地名検索は `places.py` が Overpass の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js` が読み込んで検証 → `router.js`（DOM に触れない純粋関数。辺の状態で探すダイクストラ、右左折禁止を反映）→ `map.js`（Leaflet の描画）と `app.js`（画面の組み立て）。
 
 ## 守ること
 
@@ -30,4 +30,4 @@ npx wrangler deploy                              # Cloudflare へ出す（wrangl
 - 1 ファイル 25 MiB 未満（Cloudflare の上限）。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js` だけ。上げるときは `CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` が確かめる。
-- 使う人の位置を送らない。住所検索だけ国土地理院へ送る。
+- 使う人の位置も検索語も送らない。地名の検索は `places.json` を端末の中で引く（`places.js`）。外へ出るのは地図タイルの取得（国土地理院）だけ。
