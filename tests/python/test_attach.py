@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.attach import attach  # noqa: E402
-from build.osm import Edge, Graph, FOOT  # noqa: E402
+from build.osm import Edge, Graph, FOOT, CAR_BITS  # noqa: E402
 
 DLAT = 1 / 111195.0  # 約 1 m の緯度差
 
@@ -27,14 +27,23 @@ def acc(lat, lon=139.4005):
 
 
 class AttachTest(unittest.TestCase):
-    def test_attach_nearest_edge_only(self):
+    def test_attach_all_edges_within_radius(self):
         g = graph_two_edges()
         # 2 本の間。下の辺から 12 m、上の辺から 約 32 m
         a = acc(35.3000 + 12 * DLAT)
-        self.assertEqual(attach(g, [a], 40), [[0], []])
-        # 上の辺に近い側（両方の半径内）
+        # 半径 40 m なら両方の辺に結び付く
+        self.assertEqual(attach(g, [a], 40), [[0], [0]])
+        # 半径 20 m なら下の辺だけ
+        self.assertEqual(attach(g, [a], 20), [[0], []])
         b = acc(35.3004 - 15 * DLAT)
-        self.assertEqual(attach(g, [a, b], 40), [[0], [1]])
+        self.assertEqual(attach(g, [a, b], 40), [[0, 1], [0, 1]])
+
+    def test_attach_ignores_mode_flags(self):
+        # 交差点の事故は、手段の違う辺（歩道と車道）にも両方結び付く
+        g = graph_two_edges()
+        g.edges[1] = Edge(2, 3, [g.nodes[2], g.nodes[3]], 90.0, CAR_BITS, 0)
+        a = acc(35.3002)  # 両方から約 22 m
+        self.assertEqual(attach(g, [a], 25), [[0], [0]])
 
     def test_attach_outside_radius_dropped(self):
         g = graph_two_edges()

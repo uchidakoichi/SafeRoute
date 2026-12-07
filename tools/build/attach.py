@@ -1,4 +1,4 @@
-"""事故を、半径内で最も近い辺 1 本に結び付ける。"""
+"""事故を、半径内にあるすべての辺に結び付ける（手段の区別なし）。"""
 import math
 from typing import Dict, List, Tuple
 
@@ -23,7 +23,10 @@ def _seg_dist_m(plat, plon, a, b, kx) -> float:
 
 
 def attach(graph: Graph, accidents: List[dict], radius_m: float) -> List[List[int]]:
-    """辺ごとの事故の添字。1 件の事故は半径内で最も近い辺 1 本だけに結び付ける。"""
+    """辺ごとの事故の添字。1 件の事故は、半径内にあるすべての辺に結び付ける。
+
+    交差点の事故は、そこに集まるどの道（歩道・車道を問わず）にも数える。
+    """
     pad_lat = radius_m / M_PER_DEG
     grid: Dict[Tuple[int, int], List[int]] = {}
     for ei, e in enumerate(graph.edges):
@@ -40,13 +43,10 @@ def attach(graph: Graph, accidents: List[dict], radius_m: float) -> List[List[in
     result: List[List[int]] = [[] for _ in graph.edges]
     for ai, a in enumerate(accidents):
         kx = M_PER_DEG * math.cos(math.radians(a["lat"]))
-        best, best_d = -1, radius_m
         for ei in grid.get(_cell(a["lat"], a["lon"]), ()):
             pts = graph.edges[ei].coords
             for k in range(len(pts) - 1):
-                d = _seg_dist_m(a["lat"], a["lon"], pts[k], pts[k + 1], kx)
-                if d < best_d or (d == best_d and best >= 0 and ei < best):
-                    best, best_d = ei, d
-        if best >= 0:
-            result[best].append(ai)
+                if _seg_dist_m(a["lat"], a["lon"], pts[k], pts[k + 1], kx) <= radius_m:
+                    result[ei].append(ai)
+                    break
     return result

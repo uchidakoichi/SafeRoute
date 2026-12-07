@@ -119,7 +119,8 @@ def main(argv=None):
         osm = parse_overpass_response(f.read())
     graph = build_graph(osm)
     edge_acc = attach(graph, accidents, ATTACH_RADIUS_M)
-    attached = sum(len(x) for x in edge_acc)
+    links = sum(len(x) for x in edge_acc)
+    attached = len({ai for x in edge_acc for ai in x})
 
     meta = {
         "formatVersion": 1, "region": "fujisawa", "bbox": list(BBOX),
@@ -139,6 +140,7 @@ def main(argv=None):
     un = total - attached
     pct = 100.0 * un / total if total else 0.0
     print("事故 範囲内 %d / 結び付いた %d / 結び付かなかった %d（%.1f%%）" % (total, attached, un, pct))
+    print("事故と辺の結び付き %d 本（1 件あたり平均 %.2f 本）" % (links, links / attached if attached else 0.0))
     too_big = False
     for name in ("graph.json", "accidents.json", "meta.json"):
         size = os.path.getsize(os.path.join(OUT_DIR, name))
