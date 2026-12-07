@@ -240,6 +240,21 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(len([b for b in bans if b[0] == f]), 1 + 2)  # 既存 100 への 1 組 + 新しい 2 組
         self.assertEqual(g.restriction_notes["conservative_through_via"], 1)
 
+    def test_through_way_no_u_turn_keeps_through_traffic(self):
+        osm = self._through_osm("no_left_turn")
+        osm["elements"][-1] = {"type": "relation", "id": 951, "members": [
+            {"type": "way", "ref": 110, "role": "from"},
+            {"type": "node", "ref": 1, "role": "via"},
+            {"type": "way", "ref": 110, "role": "to"}],
+            "tags": {"type": "restriction", "restriction": "no_u_turn"}}
+        g = build_graph(osm)
+        e1, e2 = len(g.edges) - 2, len(g.edges) - 1  # way 110 は最後に作られる 2 辺
+        bans = set(g.turn_bans)
+        self.assertIn((e1, e1), bans)
+        self.assertIn((e2, e2), bans)
+        self.assertNotIn((e1, e2), bans)
+        self.assertNotIn((e2, e1), bans)
+
     def test_through_via_only_stays_unresolved(self):
         osm = self._through_osm("only_straight_on")
         g = build_graph(osm)

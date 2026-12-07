@@ -277,7 +277,10 @@ def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> N
         through = len(f_edges) > 1 or len(t_edges) > 1
         if kind.startswith("no_"):
             # 通り抜ける way は向きを決められないので、全組み合わせを禁止にする（安全側）
-            pairs = [(f, t) for f in f_edges for t in t_edges]
+            if froms[0]["ref"] == tos[0]["ref"]:
+                pairs = [(e, e) for e in f_edges]  # 同じ way: 各辺からその辺へだけ。直進は止めない
+            else:
+                pairs = [(f, t) for f in f_edges for t in t_edges]
             if through:
                 notes["conservative_through_via"] += 1
         elif through:
