@@ -1,12 +1,17 @@
+import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import build.build_data as build_data  # noqa: E402
 from build.build_data import write_outputs, unattached_exceeds  # noqa: E402
 from build.osm import Edge, Graph, FOOT, BIKE_FWD, CAR_FWD  # noqa: E402
 
@@ -60,6 +65,33 @@ class OutputsTest(unittest.TestCase):
         self.assertFalse(unattached_exceeds(100, 10))
         self.assertTrue(unattached_exceeds(100, 11))
         self.assertFalse(unattached_exceeds(0, 0))
+
+
+class PlacesOnlyTest(unittest.TestCase):
+    def test_places_only_uses_cached_raw_and_writes_only_places(self):
+        fixture = os.path.join(ROOT, "tests", "python", "fixtures", "overpass_places_small.json")
+        with tempfile.TemporaryDirectory() as d:
+            raw, out = os.path.join(d, "raw"), os.path.join(d, "out")
+            os.makedirs(raw)
+            shutil.copy(fixture, os.path.join(raw, "overpass_places.json"))
+
+            def no_network(*a, **k):
+                raise AssertionError("network")
+            buf = io.StringIO()
+            with mock.patch.object(build_data, "RAW_DIR", raw), \
+                    mock.patch.object(build_data, "OUT_DIR", out), \
+                    mock.patch.object(build_data, "fetch_overpass", no_network), \
+                    mock.patch.object(build_data, "_download", no_network), \
+                    redirect_stdout(buf):
+                code = build_data.main(["--places-only"])
+            self.assertEqual(code, 0)
+            self.assertEqual(sorted(os.listdir(out)), ["places.json"])
+            with open(os.path.join(out, "places.json"), encoding="utf-8") as f:
+                places = json.load(f)
+        self.assertEqual(len(places["name"]), 7)
+        text = buf.getvalue()
+        self.assertIn("地名 7 件", text)
+        self.assertIn("places.json:", text)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from .accidents import read_accidents
 from .attach import attach
 from .config import ATTACH_RADIUS_M, BBOX, NPA_URL, YEARS
 from .osm import build_graph, fetch_overpass, parse_overpass_response
+from .places import build_places, places_query, write_places
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RAW_DIR = os.path.join(ROOT, "data", "raw")
@@ -79,20 +80,50 @@ def _download(url, path):
     os.replace(tmp, path)
 
 
-def _fetch_osm_with_retry(path):
+def _fetch_osm_with_retry(path, query=None):
     try:
-        fetch_overpass(BBOX, path)
+        fetch_overpass(BBOX, path, query)
     except Exception as e:  # 1 回だけ 60 秒後にやり直す
         print("Overpass 失敗（%s）。60 秒後に 1 回だけやり直します" % e, flush=True)
         time.sleep(60)
-        fetch_overpass(BBOX, path)
+        fetch_overpass(BBOX, path, query)
+
+
+def _report_size(name):
+    """大きさを表示し、25 MiB 以上なら True。"""
+    size = os.path.getsize(os.path.join(OUT_DIR, name))
+    print("%s: %d バイト（%.2f MiB）" % (name, size, size / 1048576.0))
+    return size >= MAX_BYTES
+
+
+def build_places_file(refresh):
+    """地名検索のデータ places.json を作る。25 MiB 以上なら True を返す。"""
+    raw = os.path.join(RAW_DIR, "overpass_places.json")
+    if refresh or not os.path.exists(raw):
+        print("取得: Overpass（地名・行政区域）", flush=True)
+        _fetch_osm_with_retry(raw, places_query(BBOX))
+    with open(raw, "rb") as f:
+        osm = parse_overpass_response(f.read())
+    places, st = build_places(osm, BBOX)
+    os.makedirs(OUT_DIR, exist_ok=True)
+    write_places(places, os.path.join(OUT_DIR, "places.json"))
+    print("地名 %d 件（%s）/ 市区町村 %d / 行政区域 %d" % (
+        st["kept"], "・".join("%s %d" % kv for kv in st["by_kind"].items()),
+        len(places["munis"]), st["boundaries"]))
+    print("地名 範囲内 %d / 市区町村に入らず落とした %d / 範囲の外 %d / 畳んだ %d" % (
+        st["raw"], st["no_muni"], st["outside_bbox"], st["raw"] - st["no_muni"] - st["kept"]))
+    return _report_size("places.json")
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--refresh", action="store_true", help="data/raw/ の元データを取り直す")
+    ap.add_argument("--places-only", action="store_true",
+                    help="地名検索のデータ（places.json）だけを作り直す")
     args = ap.parse_args(argv)
     os.makedirs(RAW_DIR, exist_ok=True)
+    if args.places_only:
+        return 1 if build_places_file(args.refresh) else 0
 
     accidents = []
     per_year = []
@@ -141,11 +172,9 @@ def main(argv=None):
     pct = 100.0 * un / total if total else 0.0
     print("事故 範囲内 %d / 結び付いた %d / 結び付かなかった %d（%.1f%%）" % (total, attached, un, pct))
     print("事故と辺の結び付き %d 本（1 件あたり平均 %.2f 本）" % (links, links / attached if attached else 0.0))
-    too_big = False
+    too_big = build_places_file(args.refresh)
     for name in ("graph.json", "accidents.json", "meta.json"):
-        size = os.path.getsize(os.path.join(OUT_DIR, name))
-        print("%s: %d バイト（%.2f MiB）" % (name, size, size / 1048576.0))
-        too_big = too_big or size >= MAX_BYTES
+        too_big = _report_size(name) or too_big
     if unattached_exceeds(total, un):
         print("エラー: 結び付かなかった事故が全体の 1 割を超えています（%.1f%%）" % pct, file=sys.stderr)
         return 1
