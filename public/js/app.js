@@ -5,7 +5,7 @@ import { CATEGORY, SAFETY_LEVELS } from "./config.js";
 import { loadSettings, saveSettings, withMode } from "./settings.js";
 import { loadData } from "./data.js";
 import { planRoutes, sameRoute } from "./router.js";
-import { searchAddress, createRequestGuard } from "./geocode.js";
+import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createMap } from "./map.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -232,6 +232,7 @@ function useCurrent(which) {
 }
 
 const searchGuard = createRequestGuard();
+const loadPlaces = createPlaceLoader();
 
 async function doSearch(which) {
   const box = $(`#pt-${which}`);
@@ -242,22 +243,31 @@ async function doSearch(which) {
   list.replaceChildren();
   if (!q.trim()) { msg.textContent = ""; return; }
   msg.textContent = S.searching;
-  const results = await searchAddress(q);
+  let index;
+  try {
+    index = await loadPlaces(); // 最初の検索のときだけ places.json を読む
+  } catch (err) {
+    console.error("places:", err);
+    if (searchGuard.isLatest(which, token)) {
+      msg.textContent = err && err.key === "dataLoadFailed" ? S.searchLoadFailed : S.searchDataBroken;
+    }
+    return;
+  }
   if (!searchGuard.isLatest(which, token)) return; // 後から出した検索がある
-  if (results.error) { msg.textContent = S.searchFailed; return; }
-  if (!results.length) { msg.textContent = S.searchNone; return; }
-  msg.textContent = S.searchResults(results.length);
-  for (const r of results) {
+  const { hits, more } = index.search(q);
+  if (!hits.length) { msg.textContent = S.searchNone; return; }
+  msg.textContent = S.searchResults(hits.length, more);
+  for (const r of hits) {
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
     b.className = "result-item";
-    b.textContent = r.label;
+    b.textContent = S.placeHit(r);
     b.addEventListener("click", () => {
       list.replaceChildren();
       msg.textContent = "";
       view.focus(r);
-      setPoint(which, { lat: r.lat, lon: r.lon, label: r.label });
+      setPoint(which, { lat: r.lat, lon: r.lon, label: S.placeLabel(r) });
     });
     li.append(b);
     list.append(li);

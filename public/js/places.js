@@ -1,0 +1,117 @@
+// 地名の検索。places.json（OpenStreetMap の町丁目・大字・地区と、名前の付いた信号交差点）を
+// この端末の中で引く。検索語はどこへも送らない。番地では探せない。
+// データは最初に検索したときに読み込み、そのあとは使い回す。
+import { FORMAT_VERSION, DATA_BASE } from "./config.js";
+import { DataError } from "./data.js";
+
+export const PLACES_URL = DATA_BASE + "places.json";
+
+// 表記ゆれを畳む: 全角英数→半角、大文字→小文字、空白を除く
+export const norm = (t) => String(t ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+function corrupt(detail) { throw new DataError("dataCorrupt", "places " + detail); }
+
+const isStrings = (a) => Array.isArray(a) && a.every((s) => typeof s === "string");
+const isIndexes = (a, n) => a.every((v) => Number.isInteger(v) && v >= 0 && v < n);
+
+// 形を確かめる。おかしければ DataError（dataFormatUnsupported / dataCorrupt）
+export function parsePlaces(d) {
+  if (!d || typeof d !== "object") corrupt("object");
+  if (d.formatVersion !== FORMAT_VERSION) {
+    throw new DataError("dataFormatUnsupported", `places formatVersion=${d.formatVersion}`);
+  }
+  if (!Number.isInteger(d.maxResults) || d.maxResults < 1) corrupt("maxResults");
+  if (!isStrings(d.kinds)) corrupt("kinds");
+  if (!isStrings(d.munis)) corrupt("munis");
+  if (!isStrings(d.name)) corrupt("name");
+  const n = d.name.length;
+  for (const key of ["k", "m", "lat", "lon"]) {
+    if (!Array.isArray(d[key]) || d[key].length !== n) corrupt(key + " length");
+  }
+  if (!isIndexes(d.k, d.kinds.length)) corrupt("k index");
+  if (!isIndexes(d.m, d.munis.length)) corrupt("m index");
+  if (!d.lat.every(Number.isInteger) || !d.lon.every(Number.isInteger)) corrupt("coordinates");
+  return d;
+}
+
+export class PlaceIndex {
+  constructor(d) {
+    this.d = d;
+    this.names = d.name.map(norm);
+    // 「市区町村＋名前」。「藤沢市 羽鳥」のように市区町村名を前に付けて絞り込める
+    this.full = d.name.map((s, i) => norm(d.munis[d.m[i]] + s));
+  }
+
+  get size() { return this.d.name.length; }
+
+  hit(i) {
+    const d = this.d;
+    return { name: d.name[i], kind: d.kinds[d.k[i]], muni: d.munis[d.m[i]], lat: d.lat[i] / 1e5, lon: d.lon[i] / 1e5 };
+  }
+
+  // 名前の前方一致 → 名前の部分一致 → 空白で区切った語をすべて「市区町村＋名前」に含むもの。
+  // 件数は maxResults まで。打ち切ったときは more が true
+  search(query) {
+    const toks = String(query ?? "").split(/[\s　]+/).map(norm).filter(Boolean);
+    if (!toks.length) return { hits: [], more: false };
+    const last = toks[toks.length - 1];
+    const max = this.d.maxResults;
+    const all = (i) => toks.every((t) => this.full[i].includes(t));
+    const tiers = toks.length === 1
+      ? [(i) => this.names[i].startsWith(last), (i) => this.names[i].includes(last), all]
+      : [(i) => all(i) && this.names[i].startsWith(last), all];
+    const seen = new Set();
+    const out = [];
+    let more = false;
+    for (const t of tiers) {
+      for (let i = 0; i < this.names.length && !more; i++) {
+        if (seen.has(i) || !t(i)) continue;
+        if (out.length >= max) { more = true; break; }
+        seen.add(i);
+        out.push(i);
+      }
+      if (more) break;
+    }
+    return { hits: out.map((i) => this.hit(i)), more };
+  }
+}
+
+// 1 回だけ読み込む関数を作る。失敗したら次の呼び出しでもう一度読む
+export function createPlaceLoader(fetchFn = (...a) => fetch(...a)) {
+  let loading = null;
+  return function load() {
+    if (!loading) {
+      loading = (async () => {
+        let res;
+        try {
+          res = await fetchFn(PLACES_URL);
+        } catch (err) {
+          throw new DataError("dataLoadFailed", `places.json: ${err && err.message}`);
+        }
+        if (!res || !res.ok) throw new DataError("dataLoadFailed", `places.json: HTTP ${res && res.status}`);
+        let body;
+        try {
+          body = await res.json();
+        } catch (err) {
+          throw new DataError("dataCorrupt", "places.json: invalid JSON");
+        }
+        return new PlaceIndex(parsePlaces(body));
+      })();
+      loading.catch(() => { loading = null; });
+    }
+    return loading;
+  };
+}
+
+// 欄（from/to）ごとに最新の検索だけを生かす。古い結果は isLatest が false
+export function createRequestGuard() {
+  const latest = new Map();
+  return {
+    next(key) {
+      const n = (latest.get(key) || 0) + 1;
+      latest.set(key, n);
+      return n;
+    },
+    isLatest(key, token) { return latest.get(key) === token; },
+  };
+}
