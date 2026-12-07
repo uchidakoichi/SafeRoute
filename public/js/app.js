@@ -4,7 +4,7 @@ import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_LEVELS } from "./config.js";
 import { loadSettings, saveSettings, withMode } from "./settings.js";
 import { loadData } from "./data.js";
-import { planRoutes } from "./router.js";
+import { planRoutes, sameRoute } from "./router.js";
 import { searchAddress, createRequestGuard } from "./geocode.js";
 import { createMap } from "./map.js";
 
@@ -213,7 +213,7 @@ function onMapClick(latlng) {
 }
 
 function useCurrent(which) {
-  // 現在地はこの端末の中だけで使い、どこにも送らない
+  // 現在地はこの端末の中だけで使い、作り手のサーバーへは送らない（地図の画像は国土地理院から読み込む）
   if (!("geolocation" in navigator)) { setStatus(S.geoUnsupported); return; }
   setStatus(S.geoLocating);
   navigator.geolocation.getCurrentPosition(
@@ -265,7 +265,17 @@ async function doSearch(which) {
 }
 
 // ---------- 結果 ----------
-function setStatus(text) { $("#status").textContent = text; }
+// 狭い画面では入力欄が地図より上にあり、「地図で選ぶ」のあとは #status が画面の外に出る。
+// 同じ文を地図の上にも出す（読み上げは #status の 1 か所だけ。重ねたものは aria-hidden）。
+function setMapStatus(text) {
+  $("#map-status").textContent = text;
+  $("#map-status").hidden = !text;
+}
+
+function setStatus(text) {
+  $("#status").textContent = text;
+  setMapStatus(text);
+}
 
 function clearResult() {
   view.clearRoutes();
@@ -323,15 +333,19 @@ function showResult(r) {
     return;
   }
   setStatus("");
-  view.showRoutes(state.graph, r.shortest, r.safer);
+  // 避け方を弱めた結果が最短と同じ道順なら、同じルートとして 1 本だけ描く
+  const same = sameRoute(r.shortest, r.safer);
+  const safer = same ? r.shortest : r.safer;
+  view.showRoutes(state.graph, r.shortest, safer);
   fillRow($("#row-shortest"), r.shortest);
-  fillRow($("#row-safer"), r.safer);
+  fillRow($("#row-safer"), safer);
+  setMapStatus(same ? S.mapSummarySame(r.shortest) : S.mapSummary(r.shortest, safer));
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
   else if (r.detourCapped) addNote(S.detourCapped);
   else {
     if (r.safetyUsed < SAFETY_LEVELS[s.safetyLevel]) addNote(S.safetyWeakened);
-    if (r.safer === r.shortest) addNote(S.sameRoute);
+    if (same) addNote(S.sameRoute);
   }
   addNote(S.accidentsNote);
   $("#result").hidden = false;

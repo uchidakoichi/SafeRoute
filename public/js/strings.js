@@ -31,7 +31,7 @@ export const S = {
   searchLabel: { from: "出発地を住所・施設名で検索", to: "目的地を住所・施設名で検索" },
   searchPlaceholder: "例: 藤沢駅",
   searchButton: "検索",
-  searchNote: "検索語は国土地理院の住所検索に送られます。現在地はどこにも送りません。",
+  searchNote: "検索語は国土地理院の住所検索に送られます。現在地は作り手のサーバーへは送りません（地図の画像は国土地理院から読み込みます）。",
   searching: "検索しています…",
   searchNone: "藤沢市の範囲で見つかりませんでした。",
   searchFailed: "検索できませんでした。通信の状態を確かめてください。",
@@ -56,6 +56,10 @@ export const S = {
   safetyWeakened: "遠回りが最短の1.5倍を超えないよう、避け方を弱めました。",
   detourCapped: "最短の1.5倍以内の遠回りでは事故を避けられないため、最短と同じルートです。",
   sameRoute: "事故を避けるルートは最短と同じです。",
+  // 狭い画面で地図の上に重ねる短いまとめ（詳しくは上の表）
+  mapSummary: (a, b) =>
+    `最短 ${S.km(a.distanceM)}・事故${a.accidentCount}件／避ける ${S.km(b.distanceM)}・事故${b.accidentCount}件（表は上）`,
+  mapSummarySame: (a) => `最短と同じ: ${S.km(a.distanceM)}・事故${a.accidentCount}件（表は上）`,
 
   resultCaption: "ルートの比べ",
   colRoute: "ルート",

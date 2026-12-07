@@ -237,6 +237,17 @@ export function planRoutes(graph, { mode, from, to, categories, safetyLevel }) {
   return { status: "ok", shortest, safer: shortest, detourCapped: true, safetyUsed: 0 };
 }
 
+// 2 本のルートが同じ道順か（辺と向きの並びで比べる）
+export function sameRoute(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.edges.length !== b.edges.length) return false;
+  for (let i = 0; i < a.edges.length; i++) {
+    if (a.edges[i] !== b.edges[i] || a.dirs[i] !== b.dirs[i]) return false;
+  }
+  return true;
+}
+
 function shortestWeight(graph, route, categories) {
   const w = weights(graph, categories);
   let s = 0;

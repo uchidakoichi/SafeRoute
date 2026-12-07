@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseData } from "../../public/js/data.js";
-import { edgeWeight, findRoute, planRoutes } from "../../public/js/router.js";
+import { edgeWeight, findRoute, planRoutes, sameRoute } from "../../public/js/router.js";
 
 const raw = JSON.parse(readFileSync(new URL("./fixtures/small-graph.json", import.meta.url), "utf8"));
 // 毎回新しいグラフを作る（キャッシュや書き換えがテスト間で混ざらないように）
@@ -192,3 +192,17 @@ test("detour cap: every halving still too long gives shortest with detourCapped"
   assert.deepEqual(res.shortest.edges, [0, 1]);
 });
 
+
+test("sameRoute compares edge sequences, not object identity", () => {
+  const g = load();
+  const q = { mode: "foot", fromNode: 0, toNode: 2, categories: ALL };
+  const a = findRoute(g, { ...q, safety: 0 });
+  const b = findRoute(g, { ...q, safety: 0.01 }); // 別の計算でも同じ道
+  assert.notEqual(a, b);
+  assert.equal(sameRoute(a, b), true);
+  const c = findRoute(g, { ...q, safety: 8 });
+  assert.equal(sameRoute(a, c), false);
+  // 同じ辺でも向きが違えば別
+  assert.equal(sameRoute({ edges: [0], dirs: [1] }, { edges: [0], dirs: [-1] }), false);
+  assert.equal(sameRoute(null, a), false);
+});
