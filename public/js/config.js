@@ -11,3 +11,5 @@ export const FORMAT_VERSION = 1;
 export const DATA_BASE = "data/fujisawa/";
 // 辺の flags（FWD は from→to）
 export const FLAG = { FOOT: 1, BIKE_FWD: 2, BIKE_BWD: 4, CAR_FWD: 8, CAR_BWD: 16 };
+// 範囲（南・西・北・東）。tools/build/config.py の BBOX と同じ値
+export const BBOX = [35.28, 139.39, 35.45, 139.54];

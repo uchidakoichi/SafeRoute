@@ -1,0 +1,103 @@
+// 画面の文言（すべてここに置く）
+export const S = {
+  appName: "SafeRoute 藤沢",
+  appTagline: "事故の少ない道を探す",
+  notice: (years) =>
+    years
+      ? `過去の人身事故のデータ（${years[0]}〜${years[1]}年）に基づく目安です。安全を保証するものではありません。`
+      : "過去の人身事故のデータに基づく目安です。安全を保証するものではありません。",
+
+  modeLegend: "移動のしかた",
+  modes: { foot: "歩き", bike: "自転車", car: "車" },
+  // 「〜で通れる道」の言い方
+  modeBy: { foot: "歩いて", bike: "自転車で", car: "車で" },
+
+  categoriesLegend: "避ける事故の種類",
+  categories: { 1: "歩行者が関わる事故", 2: "自転車が関わる事故", 4: "車・バイクが関わる事故" },
+
+  safetyLegend: "安全重視度",
+  safety: { weak: "弱", mid: "中", strong: "強" },
+  safetyHelp: "強いほど事故の多い道を大きく避けます（遠回りは最短の1.5倍まで）。",
+
+  fromLegend: "出発地",
+  toLegend: "目的地",
+  pointUnset: "未設定",
+  pointCurrent: "現在地",
+  pointPicked: (lat, lon) => `地図で選んだ地点（${lat.toFixed(5)}, ${lon.toFixed(5)}）`,
+  useCurrent: "現在地",
+  pickOnMap: "地図で選ぶ",
+  pickCancel: "選ぶのをやめる",
+  pickPrompt: { from: "地図をタップして出発地を選んでください", to: "地図をタップして目的地を選んでください" },
+  searchLabel: { from: "出発地を住所・施設名で検索", to: "目的地を住所・施設名で検索" },
+  searchPlaceholder: "例: 藤沢駅",
+  searchButton: "検索",
+  searchNote: "検索語は国土地理院の住所検索に送られます。現在地はどこにも送りません。",
+  searching: "検索しています…",
+  searchNone: "藤沢市の範囲で見つかりませんでした。",
+  searchFailed: "検索できませんでした。通信の状態を確かめてください。",
+  searchResults: (n) => `${n}件見つかりました。選んでください。`,
+  swap: "出発地と目的地を入れ替える",
+
+  findRoute: "ルートを探す",
+  finding: "ルートを探しています…",
+  needPoints: "出発地と目的地を決めてください。",
+
+  geoUnsupported: "このブラウザでは現在地を使えません。",
+  geoDenied: "現在地の利用が許可されていません。ブラウザの設定を確かめてください。",
+  geoFailed: "現在地を取得できませんでした。",
+  geoLocating: "現在地を調べています…",
+
+  // ルート探しの結果
+  snapFailedFrom: (mode) => `出発地の近くに${S.modeBy[mode]}通れる道がありません。`,
+  snapFailedTo: (mode) => `目的地の近くに${S.modeBy[mode]}通れる道がありません。`,
+  same: "出発地と目的地が同じです。",
+  unreachable: "この2点を結ぶ道が見つかりません。",
+  noCategories: "避ける事故の種類が選ばれていません。事故を避けるルートは最短と同じです。",
+  safetyWeakened: "遠回りが最短の1.5倍を超えないよう、避け方を弱めました。",
+  detourCapped: "最短の1.5倍以内の遠回りでは事故を避けられないため、最短と同じルートです。",
+  sameRoute: "事故を避けるルートは最短と同じです。",
+
+  resultCaption: "ルートの比べ",
+  colRoute: "ルート",
+  colDistance: "距離",
+  colTime: "目安時間",
+  colAccidents: "近くの事故（うち死亡）",
+  routeShortest: "最短",
+  routeSafer: "事故を避ける",
+  lineShortest: "灰色の破線",
+  lineSafer: "緑の実線",
+  accidentsNote: "事故の件数は、ルートの道から約20m以内で起きた、選んだ種類の事故です（種類を選んでいないときはすべての種類）。",
+  accidentsCell: (n, f) => `${n}件（${f}件）`,
+  km: (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`),
+  minutes: (s) => {
+    const m = Math.max(1, Math.round(s / 60));
+    return m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60}分`;
+  },
+
+  accidentToggle: "事故の地点を表示する",
+  accidentLegendFatal: "死亡事故",
+  accidentLegendInjury: "負傷事故",
+  yearMonth: (yyyymm) => `${Math.floor(yyyymm / 100)}年${yyyymm % 100}月`,
+  severity: { 1: "死亡事故", 2: "負傷事故" },
+  kindNames: { 1: "歩行者", 2: "自転車", 4: "車・バイク" },
+  kinds: (names) => `関わった人: ${names.join("、")}`,
+  kindsNone: "種類不明",
+
+  markerFrom: "出発",
+  markerTo: "目的",
+
+  loadingData: "データを読み込んでいます…",
+  dataLoadFailed: "データを読み込めませんでした。通信の状態を確かめて、ページを読み込み直してください。ルートは探せません。",
+  dataFormatUnsupported: "データの形式がこのアプリの版と合いません。ページを読み込み直してください。ルートは探せません。",
+  dataCorrupt: "データが壊れているため読み込めませんでした。ルートは探せません。",
+  unexpectedError: "思わぬエラーが起きました。ページを読み込み直してください。続くときは、ブラウザのコンソールの内容を添えて知らせてください。",
+  settingsNotSaved: "設定をこのブラウザに保存できませんでした（次回は既定に戻ります）。",
+
+  attrGsi: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
+  attrOsm: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）',
+  attrNpa: "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成",
+  attrLeaflet: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）',
+  sourcesHeading: "出典",
+  versionLabel: (v) => `版 ${v}`,
+  mapLabel: "地図",
+};
