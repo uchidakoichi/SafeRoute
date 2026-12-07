@@ -185,7 +185,9 @@ def build_graph(osm: dict) -> Graph:
         if t == "node":
             pos[el["id"]] = (el["lat"], el["lon"])
         elif t == "way":
-            ways[el["id"]] = el
+            # `out body` のあとの `out skel`（relation の中身）で同じ way が tags なしで再び出るので、tags のある方を残す
+            if el["id"] not in ways or el.get("tags"):
+                ways[el["id"]] = el
         elif t == "relation":
             relations.append(el)
 

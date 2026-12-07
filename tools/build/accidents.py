@@ -47,7 +47,11 @@ def classify(type_a, type_b):
     return _category(type_a) | _category(type_b)
 
 
-def read_accidents(path, bbox):
+def read_accidents(path, bbox, stats=None):
+    """stats を渡すと rows（データ行）・with_coords（座標あり）・kept（範囲内）の件数を数えて入れる。"""
+    if stats is None:
+        stats = {}
+    stats.update(rows=0, with_coords=0, kept=0)
     south, west, north, east = bbox
     out = []
     with open(path, encoding="cp932", newline="") as f:
@@ -59,12 +63,17 @@ def read_accidents(path, bbox):
             if n not in idx:
                 raise ValueError("見出しに列がありません: %r" % n)
         for row in reader:
-            if not row or not row[idx[COL_LAT]].strip() or not row[idx[COL_LON]].strip():
+            if not row:
                 continue
+            stats["rows"] += 1
+            if not row[idx[COL_LAT]].strip() or not row[idx[COL_LON]].strip():
+                continue
+            stats["with_coords"] += 1
             lat = dms_to_deg(row[idx[COL_LAT]])
             lon = dms_to_deg(row[idx[COL_LON]])
             if not (south <= lat <= north and west <= lon <= east):
                 continue
+            stats["kept"] += 1
             out.append({
                 "lat": round(lat, 6),
                 "lon": round(lon, 6),

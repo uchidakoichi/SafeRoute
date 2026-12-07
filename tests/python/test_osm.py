@@ -141,6 +141,15 @@ class FetchTest(unittest.TestCase):
 
 
 class GraphTest(unittest.TestCase):
+    def test_tagless_duplicate_way_does_not_overwrite(self):
+        osm = {"elements": [
+            {"type": "node", "id": 1, "lat": 35.3, "lon": 139.4},
+            {"type": "node", "id": 2, "lat": 35.3, "lon": 139.401},
+            {"type": "way", "id": 10, "nodes": [1, 2], "tags": {"highway": "residential"}},
+            {"type": "way", "id": 10, "nodes": [1, 2]},
+        ]}
+        self.assertEqual(len(build_graph(osm).edges), 1)
+
     def test_split_at_shared_node(self):
         osm = {"elements": [
             {"type": "node", "id": 1, "lat": 35.0, "lon": 139.0},

@@ -27,3 +27,6 @@ CAR_SPEED_KMH = {
     "motorway_link": 30, "trunk_link": 30, "primary_link": 30,
     "secondary_link": 30, "tertiary_link": 30,
 }
+
+# 事故を辺に結び付ける半径（m）。自主基準（設計者の判断。公式の根拠なし）
+ATTACH_RADIUS_M = 20
