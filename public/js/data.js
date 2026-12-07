@@ -13,6 +13,17 @@ const EDGE_KEYS = ["from", "to", "len", "flags", "carKmh", "geomStart", "acc", "
 
 function corrupt(detail) { throw new DataError("dataCorrupt", detail); }
 
+const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
+
+// 区切りの位置: 0 から始まり、減らず、最後が配列の長さを超えない
+function checkOffsets(starts, total, name) {
+  if (starts[0] !== 0) corrupt(name + " start");
+  for (let i = 1; i < starts.length; i++) {
+    if (!Number.isInteger(starts[i]) || starts[i] < starts[i - 1]) corrupt(name + " order");
+  }
+  if (starts[starts.length - 1] > total) corrupt(name + " range");
+}
+
 function checkVersion(obj, name) {
   if (!obj || typeof obj !== "object") corrupt(name);
   if (obj.formatVersion !== FORMAT_VERSION) {
@@ -56,8 +67,11 @@ export function parseData({ meta, graph, accidents }) {
       corrupt("edge node index");
     }
   }
-  if (e.geomStart[n] > graph.geom.length) corrupt("geomStart range");
-  if (e.accStart[n] > e.acc.length) corrupt("accStart range");
+  checkOffsets(e.geomStart, graph.geom.length, "geomStart");
+  checkOffsets(e.accStart, e.acc.length, "accStart");
+  const accCount = accidents.items.length;
+  for (const i of e.acc) if (!isIndex(i, accCount)) corrupt("acc index");
+  for (const i of graph.turnBans) if (!isIndex(i, n)) corrupt("turnBans edge index");
   return {
     meta,
     nodeLat,

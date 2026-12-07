@@ -34,6 +34,30 @@ test("rejects inconsistent lengths", () => {
     (e) => e instanceof DataError && e.key === "dataCorrupt");
 });
 
+const corruptCase = (name, edit) => test(`rejects ${name}`, () => {
+  const g = graph();
+  const a = structuredClone(acc);
+  edit(g, a);
+  assert.throws(() => parseData({ meta, graph: g, accidents: a }),
+    (e) => e instanceof DataError && e.key === "dataCorrupt");
+});
+
+corruptCase("acc index out of accidents range", (g) => { g.edges.acc = [1]; });
+corruptCase("negative acc index", (g) => { g.edges.acc = [-1]; });
+corruptCase("accStart not starting at 0", (g) => { g.edges.accStart = [1, 1]; });
+corruptCase("decreasing accStart", (g) => {
+  g.edges = { from: [0, 1], to: [1, 0], len: [1, 1], flags: [1, 1], carKmh: [0, 0],
+    geomStart: [0, 4, 8], acc: [0, 0], accStart: [0, 2, 1] };
+  g.geom = [...g.geom, ...g.geom];
+});
+corruptCase("geomStart not starting at 0", (g) => { g.edges.geomStart = [2, 4]; });
+corruptCase("decreasing geomStart", (g) => {
+  g.edges = { from: [0, 1], to: [1, 0], len: [1, 1], flags: [1, 1], carKmh: [0, 0],
+    geomStart: [0, 4, 2], acc: [], accStart: [0, 0, 0] };
+});
+corruptCase("turnBans edge index out of range", (g) => { g.turnBans = [0, 1]; });
+corruptCase("negative turnBans edge index", (g) => { g.turnBans = [-1, 0]; });
+
 test("rejects missing file", async () => {
   const f = async () => ({ ok: false, status: 404 });
   await assert.rejects(loadData(f), (e) => e instanceof DataError && e.key === "dataLoadFailed");
