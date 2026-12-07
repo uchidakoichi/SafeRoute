@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SafeRoute 藤沢</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1><span id="app-name"></span> <span id="app-tagline" class="tagline"></span></h1>
+  </header>
+  <div class="sticky-top">
+    <p id="notice" class="notice" role="note"></p>
+    <div id="error" class="error" role="alert" hidden>
+      <p id="error-text"></p>
+      <button type="button" id="error-close"></button>
+    </div>
+  </div>
+
+  <main class="panel">
+    <fieldset class="group">
+      <legend id="mode-legend"></legend>
+      <div class="seg">
+        <input type="radio" name="mode" id="mode-foot" value="foot"><label for="mode-foot" id="mode-foot-label"></label>
+        <input type="radio" name="mode" id="mode-bike" value="bike"><label for="mode-bike" id="mode-bike-label"></label>
+        <input type="radio" name="mode" id="mode-car" value="car"><label for="mode-car" id="mode-car-label"></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend id="cat-legend"></legend>
+      <div class="checks">
+        <label class="check"><input type="checkbox" name="cat" id="cat-1" value="1"> <span id="cat-1-label"></span></label>
+        <label class="check"><input type="checkbox" name="cat" id="cat-2" value="2"> <span id="cat-2-label"></span></label>
+        <label class="check"><input type="checkbox" name="cat" id="cat-4" value="4"> <span id="cat-4-label"></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="group">
+      <legend id="safety-legend"></legend>
+      <div class="seg">
+        <input type="radio" name="safety" id="safety-weak" value="weak"><label for="safety-weak" id="safety-weak-label"></label>
+        <input type="radio" name="safety" id="safety-mid" value="mid"><label for="safety-mid" id="safety-mid-label"></label>
+        <input type="radio" name="safety" id="safety-strong" value="strong"><label for="safety-strong" id="safety-strong-label"></label>
+      </div>
+      <p id="safety-help" class="help"></p>
+    </fieldset>
+
+    <fieldset class="group point" id="pt-from">
+      <legend class="pt-legend"></legend>
+      <p class="pt-value" aria-live="polite"></p>
+      <div class="btns">
+        <button type="button" class="use-current"></button>
+        <button type="button" class="pick-map" aria-pressed="false"></button>
+      </div>
+      <form class="search-form" role="search">
+        <label class="search-label" for="q-from"></label>
+        <div class="search-row">
+          <input type="search" class="search-input" id="q-from" autocomplete="off" enterkeyhint="search">
+          <button type="submit" class="search-btn"></button>
+        </div>
+      </form>
+      <p class="search-msg" aria-live="polite"></p>
+      <ul class="search-results"></ul>
+    </fieldset>
+
+    <div class="swap-row"><button type="button" id="swap" class="link-btn"></button></div>
+
+    <fieldset class="group point" id="pt-to">
+      <legend class="pt-legend"></legend>
+      <p class="pt-value" aria-live="polite"></p>
+      <div class="btns">
+        <button type="button" class="use-current"></button>
+        <button type="button" class="pick-map" aria-pressed="false"></button>
+      </div>
+      <form class="search-form" role="search">
+        <label class="search-label" for="q-to"></label>
+        <div class="search-row">
+          <input type="search" class="search-input" id="q-to" autocomplete="off" enterkeyhint="search">
+          <button type="submit" class="search-btn"></button>
+        </div>
+      </form>
+      <p class="search-msg" aria-live="polite"></p>
+      <ul class="search-results"></ul>
+    </fieldset>
+    <p id="search-note" class="help"></p>
+
+    <button type="button" id="find" class="primary"></button>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="result" class="result" hidden>
+      <div class="table-wrap">
+        <table>
+          <caption id="result-caption"></caption>
+          <thead>
+            <tr><th scope="col" id="th-route"></th><th scope="col" id="th-dist"></th><th scope="col" id="th-time"></th><th scope="col" id="th-acc"></th></tr>
+          </thead>
+          <tbody>
+            <tr id="row-shortest">
+              <th scope="row" class="c-name"><span class="swatch swatch-shortest" aria-hidden="true"></span><span class="c-name-text"></span><span class="c-line"></span></th>
+              <td class="c-dist"></td><td class="c-time"></td><td class="c-acc"></td>
+            </tr>
+            <tr id="row-safer">
+              <th scope="row" class="c-name"><span class="swatch swatch-safer" aria-hidden="true"></span><span class="c-name-text"></span><span class="c-line"></span></th>
+              <td class="c-dist"></td><td class="c-time"></td><td class="c-acc"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul id="result-notes" class="notes"></ul>
+    </section>
+
+    <div class="acc-row">
+      <label class="check"><input type="checkbox" id="acc-toggle"> <span id="acc-toggle-label"></span></label>
+      <p id="acc-legend" class="legend" hidden>
+        <span class="dot dot-fatal" aria-hidden="true"></span><span id="legend-fatal"></span>
+        <span class="dot dot-injury" aria-hidden="true"></span><span id="legend-injury"></span>
+      </p>
+    </div>
+
+    <footer class="foot">
+      <h2 id="sources-heading"></h2>
+      <ul id="sources"></ul>
+      <p id="version"></p>
+      <p class="foot-links"><button type="button" id="about-open" class="link-btn"></button> <a id="help-link" href="help.html"></a></p>
+    </footer>
+  </main>
+
+  <section class="map-wrap">
+    <div class="map-overlays">
+      <p id="pick-prompt" class="pick-prompt" role="status" hidden></p>
+      <p id="map-status" class="map-status" aria-hidden="true" hidden></p>
+    </div>
+    <div id="map"></div>
+  </section>
+</div>
+<dialog id="about" aria-labelledby="about-title">
+  <h2 id="about-title"></h2>
+  <dl id="about-list"></dl>
+  <h3 id="about-sources-heading"></h3>
+  <ul id="about-sources"></ul>
+  <p><a id="about-help" href="help.html"></a></p>
+  <details id="about-changelog">
+    <summary id="about-changelog-summary"></summary>
+    <pre id="about-changelog-text"></pre>
+  </details>
+  <form method="dialog"><button id="about-close" class="primary"></button></form>
+</dialog>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
