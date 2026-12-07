@@ -1,6 +1,9 @@
 """Overpass 取得と、道路網（点・辺・通れる手段・右左折禁止）の組み立て。"""
+import json
 import math
+import os
 import re
+import tempfile
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -45,6 +48,9 @@ class Graph:
     turn_bans: List[Tuple[int, int]] = field(default_factory=list)
     # 扱えなかった右左折禁止の件数（via_way / except_motorcar / unresolved / unsupported）
     skipped_restrictions: Dict[str, int] = field(default_factory=dict)
+    # 扱ったが安全側に広げた件数。conservative_through_via = from/to の way が via 点を通り抜けるため、
+    # no_* の全組み合わせを禁止にした restriction の数
+    restriction_notes: Dict[str, int] = field(default_factory=dict)
 
 
 def haversine_m(p: Coord, q: Coord) -> float:
@@ -60,13 +66,36 @@ def overpass_query(bbox) -> str:
             'relation["type"="restriction"](%s););out body;>;out skel qt;' % (box, box))
 
 
+def parse_overpass_response(body: bytes) -> dict:
+    """Overpass の応答を検めて dict を返す。JSON でない・elements が無い・remark にエラーがあれば ValueError。"""
+    try:
+        data = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise ValueError("Overpass の応答が JSON ではありません: %s" % e)
+    if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+        raise ValueError("Overpass の応答に elements の一覧がありません")
+    remark = str(data.get("remark", ""))
+    if "error" in remark.lower() or "runtime" in remark.lower():
+        raise ValueError("Overpass がエラーを返しました: %s" % remark)
+    return data
+
+
 def fetch_overpass(bbox, out_path: str) -> None:
     data = urllib.parse.urlencode({"data": overpass_query(bbox)}).encode("utf-8")
     req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": "SafeRoute-build"})
     with urllib.request.urlopen(req, timeout=300) as res:
         body = res.read()
-    with open(out_path, "wb") as f:
-        f.write(body)
+    parse_overpass_response(body)
+    d = os.path.dirname(os.path.abspath(out_path))
+    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+        os.replace(tmp, out_path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 
 
 def _oneway(tags: dict) -> int:
@@ -102,13 +131,15 @@ def mode_flags(tags: dict) -> int:
 
     # 自転車
     bike_ok = not is_motorway and not motorroad and hw != "steps" and tags.get("bicycle") != "no"
+    if tags.get("footway") == "sidewalk":
+        bike_ok = False
     if bike_ok and hw in BIKE_ONLY_IF_TAGGED and tags.get("bicycle") not in _BIKE_TAGGED:
         bike_ok = False
     if bike_ok and open_for("bicycle"):
         b_ow = ow
         if tags.get("oneway:bicycle") == "no":
             b_ow = 0
-        elif b_ow == 0 and roundabout:
+        elif tags.get("oneway") is None and roundabout:
             b_ow = 1
         if b_ow >= 0:
             flags |= BIKE_FWD
@@ -203,6 +234,7 @@ def build_graph(osm: dict) -> Graph:
 
 
 def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> None:
+    notes = {"conservative_through_via": 0}
     skipped = {"via_way": 0, "except_motorcar": 0, "unresolved": 0, "unsupported": 0}
     bans = []
     seen = set()
@@ -239,14 +271,20 @@ def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> N
         via = index[vias[0]["ref"]]
         f_edges = touching(froms[0]["ref"], via)
         t_edges = touching(tos[0]["ref"], via)
-        # via が way の途中にあり辺が 2 本とも触れるときは、どちらか決められないので扱わない
-        if len(f_edges) != 1 or len(t_edges) != 1:
+        if not f_edges or not t_edges:
             skipped["unresolved"] += 1
             continue
-        f, t = f_edges[0], t_edges[0]
+        through = len(f_edges) > 1 or len(t_edges) > 1
         if kind.startswith("no_"):
-            pairs = [(f, t)]
+            # 通り抜ける way は向きを決められないので、全組み合わせを禁止にする（安全側）
+            pairs = [(f, t) for f in f_edges for t in t_edges]
+            if through:
+                notes["conservative_through_via"] += 1
+        elif through:
+            skipped["unresolved"] += 1
+            continue
         else:
+            f, t = f_edges[0], t_edges[0]
             pairs = [(f, e) for e in at_node.get(via, [])
                      if e not in (f, t) and g.edges[e].flags & CAR_BITS]
         for p in pairs:
@@ -255,3 +293,4 @@ def _add_turn_bans(g: Graph, relations: list, index: dict, way_edges: dict) -> N
                 bans.append(p)
     g.turn_bans = bans
     g.skipped_restrictions = skipped
+    g.restriction_notes = notes

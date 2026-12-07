@@ -1,13 +1,15 @@
 import json
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.osm import (  # noqa: E402
-    build_graph, mode_flags, haversine_m, overpass_query,
+    build_graph, mode_flags, haversine_m, overpass_query, fetch_overpass, parse_overpass_response,
     FOOT, BIKE_FWD, BIKE_BWD, CAR_FWD, CAR_BWD,
 )
 
@@ -98,6 +100,45 @@ class ModeFlagsTest(unittest.TestCase):
         self.assertEqual(mode_flags({"highway": "primary", "foot": "no"}),
                          BIKE_FWD | BIKE_BWD | CAR_FWD | CAR_BWD)
 
+    def test_sidewalk_never_bike_even_if_tagged(self):
+        self.assertEqual(mode_flags({"highway": "footway", "footway": "sidewalk", "bicycle": "yes"}), FOOT)
+
+    def test_roundabout_oneway_no_is_two_way_for_bike(self):
+        f = mode_flags({"highway": "residential", "junction": "roundabout", "oneway": "no"})
+        self.assertEqual(f, FOOT | BIKE_FWD | BIKE_BWD | CAR_FWD | CAR_BWD)
+
+
+class FetchTest(unittest.TestCase):
+    def test_parse_rejects_bad_responses(self):
+        for body in (b"<html>busy</html>", b"[]", b'{"foo":1}', b'{"elements":{}}',
+                     b'{"elements":[],"remark":"runtime error: Query timed out"}',
+                     b'{"elements":[],"remark":"Error: out of memory"}'):
+            with self.assertRaises(ValueError, msg=body):
+                parse_overpass_response(body)
+        self.assertEqual(parse_overpass_response(b'{"elements":[]}'), {"elements": []})
+
+    def _fake(self, body):
+        res = mock.MagicMock()
+        res.read.return_value = body
+        res.__enter__.return_value = res
+        return mock.patch("build.osm.urllib.request.urlopen", return_value=res)
+
+    def test_fetch_does_not_write_invalid(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "o.json")
+            with self._fake(b"<html>"), self.assertRaises(ValueError):
+                fetch_overpass((1, 2, 3, 4), out)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_fetch_writes_valid_atomically(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "o.json")
+            with self._fake(b'{"elements":[]}'):
+                fetch_overpass((1, 2, 3, 4), out)
+            self.assertEqual(os.listdir(d), ["o.json"])
+            with open(out, "rb") as f:
+                self.assertEqual(f.read(), b'{"elements":[]}')
+
 
 class GraphTest(unittest.TestCase):
     def test_split_at_shared_node(self):
@@ -179,6 +220,31 @@ class GraphTest(unittest.TestCase):
         self.assertEqual(g.skipped_restrictions["via_way"], 1)
         self.assertEqual(g.skipped_restrictions["except_motorcar"], 1)
         self.assertEqual(len(g.turn_bans), 3)
+
+    def _through_osm(self, restriction):
+        osm = load()
+        # 通り抜ける way 110 (2-1-4): 2-1 と 1-4 の 2 辺が via 点 1 に触れる
+        osm["elements"].append({"type": "way", "id": 110, "nodes": [2, 1, 4], "tags": {"highway": "residential"}})
+        osm["elements"].append({"type": "relation", "id": 950, "members": [
+            {"type": "way", "ref": 103, "role": "from"},
+            {"type": "node", "ref": 1, "role": "via"},
+            {"type": "way", "ref": 110, "role": "to"}],
+            "tags": {"type": "restriction", "restriction": restriction}})
+        return osm
+
+    def test_through_via_no_bans_all_combinations(self):
+        osm = self._through_osm("no_left_turn")
+        g = build_graph(osm)
+        f, _ = find_edge(g, osm, 5, 1)
+        bans = set(g.turn_bans)
+        self.assertEqual(len([b for b in bans if b[0] == f]), 1 + 2)  # 既存 100 への 1 組 + 新しい 2 組
+        self.assertEqual(g.restriction_notes["conservative_through_via"], 1)
+
+    def test_through_via_only_stays_unresolved(self):
+        osm = self._through_osm("only_straight_on")
+        g = build_graph(osm)
+        self.assertEqual(g.skipped_restrictions["unresolved"], 1)
+        self.assertEqual(g.restriction_notes["conservative_through_via"], 0)
 
     def test_length_haversine(self):
         d = haversine_m((35.0, 139.0), (36.0, 139.0))
