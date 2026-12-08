@@ -29,8 +29,8 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 
 ### 地域ごとの工程（`build_data --regions` / `--all-in-pbf`。`--area` も 1 つの地域として同じ道を通る）
 
-1. 地域（1 次区画、4 桁）ごとに、範囲を `--margin`（既定 `READ_MARGIN_DEG`）度広げて読み、`<作業の場所>/stage/<地域>/` に区画ファイル（gzip 前、`nodeComp` は 0）・家がその地域の節点の一覧・辺の一覧（地域の中だけの辺と、境の辺）・`meta.json`（時間・最大 RSS・読み方の値）を書く。`--regions` は地域ごとに子プロセスで動かす（`--in-process` で同じプロセス。テストはこちら）。`--area` は `stage/area-<名前>/`。
-2. 全体（`regions.finish`）: 全地域の境の辺を番号で突き合わせ、両端・長さ・flags・速さ・結び付く事故が 1 つでも違えば止まる（終了コード 1、例を出す）。辺の一覧から手段ごとの成分を数え（`components.rank_components`、節点は `array` と二分探索で引く。全体の節点の番号 = 地域の名前の順 → nodeId の順）、区画ファイルに番号を入れて gzip し、`<out>/.<版>.part/` に書いてから版の置き場所へ移し、最後に `index.json`。
+1. 地域（1 次区画、4 桁）ごとに、範囲を `--margin`（既定 `READ_MARGIN_DEG`）度広げて読み、`<作業の場所>/stage/<地域>/` に区画ファイル（gzip 前、`nodeComp` は 0）・家がその地域の節点の一覧・辺の一覧（地域の中だけの辺と、境の辺）・`meta.json`（形の版 `stageFormat`・時間・最大 RSS・読み方の値。版が違う途中のファイルは使わない）を書く。`--regions` は地域ごとに子プロセスで動かす（`--in-process` で同じプロセス。テストはこちら）。`--area` は `stage/area-<名前>/`。
+2. 全体（`regions.finish`）: 全地域の境の辺を番号で突き合わせ、両端・長さ・flags・速さ・結び付く事故が 1 つでも違う、または両端の家の地域を両方作っているのに片側の境の辺に無ければ止まる（終了コード 1、例を出す）。辺の一覧から手段ごとの成分を数え（`components.rank_components`、節点は `array` と二分探索で引く。全体の節点の番号 = 地域の名前の順 → nodeId の順）、区画ファイルに番号を入れて gzip し、`<out>/.<版>.part/` に書いてから版の置き場所へ移し、最後に `index.json`。
 - 2 つの地域だけで作ると、その 2 つの間の境しか確かめられない（作らない地域へはみ出した辺の端は「地域の外」の節点として足す）。
 - `places.json` は `--area` のときだけ作る（`--regions` では作らない）。
 

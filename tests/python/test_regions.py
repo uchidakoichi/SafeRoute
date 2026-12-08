@@ -19,7 +19,8 @@ from build.components import snap_components  # noqa: E402
 from build.mesh import mesh_code  # noqa: E402
 from build.meshout import read_mesh  # noqa: E402
 from build.osm import build_graph  # noqa: E402
-from build.regions import region_bbox, region_of  # noqa: E402
+from build.regions import StageFileError, read_arrays, region_bbox, region_of, write_arrays  # noqa: E402
+from array import array  # noqa: E402
 
 RES = {"highway": "residential"}
 ONEWAY = {"highway": "tertiary", "oneway": "yes"}
@@ -77,6 +78,38 @@ class RegionGeometryTest(unittest.TestCase):
         self.assertEqual(region_of("533946"), "5339")
         self.assertEqual(region_of(mesh_code(35.30, 139.5)), "5239")
         self.assertEqual(region_of(mesh_code(35.35, 139.5)), "5339")
+
+
+class StageArraysTest(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.d, ignore_errors=True))
+        self.path = os.path.join(self.d, "edges.bin")
+
+    def test_roundtrip(self):
+        write_arrays(self.path, [array("q", [1, 2 ** 40]), array("B", [3, 4])])
+        got = read_arrays(self.path, ("q", "B"))
+        self.assertEqual([list(a) for a in got], [[1, 2 ** 40], [3, 4]])
+
+    def test_truncated_file_names_the_file(self):
+        write_arrays(self.path, [array("q", [1, 2, 3])])
+        with open(self.path, "rb") as f:
+            data = f.read()
+        for cut in (3, 10, len(data) - 1):
+            with open(self.path, "wb") as f:
+                f.write(data[:cut])
+            with self.assertRaises(StageFileError) as cm:
+                read_arrays(self.path)
+            self.assertIn(self.path, str(cm.exception))
+
+    def test_columns_must_have_same_length_and_types(self):
+        write_arrays(self.path, [array("q", [1, 2]), array("B", [3])])
+        with self.assertRaises(StageFileError) as cm:
+            read_arrays(self.path)
+        self.assertIn("長さ", str(cm.exception))
+        write_arrays(self.path, [array("q", [1])])
+        with self.assertRaises(StageFileError):
+            read_arrays(self.path, ("I",))
 
 
 class RegionalBuildTest(unittest.TestCase):
@@ -188,6 +221,42 @@ class RegionalBuildTest(unittest.TestCase):
         # 広げ幅を大きくすれば 121 も読み、食い違わない
         code, out, err, d = self.build(margin="0.2", nodes=nodes, ways=ways)
         self.assertEqual(code, 0, out + err)
+
+    def test_border_edge_missing_on_the_other_side_stops(self):
+        # way 130: P（5239 の奥、way の始まり）→ Q（5239、way 131 と交わる。5339 の広げ幅の外）→ Z（5339）。
+        # 5339 は Q が見えず P→Z を境の辺に、5239 は同じ番号を地域の中の辺 P→Q にする。両側の border.bin には
+        # 同じ番号が無いが、P の家の地域（5239）も作っているので、5239 の境の辺にも無ければ食い違い
+        nodes = dict(NODES)
+        nodes.update({31: (35.10, 139.80), 32: (35.15, 139.80), 33: (35.40, 139.80), 34: (35.15, 139.85)})
+        ways = WAYS + [(130, [31, 32, 33], RES), (131, [32, 34], RES)]
+        code, out, err, d = self.build(margin="0.05", nodes=nodes, ways=ways)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("食い違", err)
+        self.assertIn(str(130 * 4096), err)
+        self.assertIn("5239", err)
+        self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+        code, out, err, d = self.build(margin="0.2", nodes=nodes, ways=ways)
+        self.assertEqual(code, 0, out + err)
+
+    def test_finish_only_refuses_other_stage_format(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        stage = os.path.join(d, "stage")
+        code, out, err = self.run_main(["--regions", "5239,5339", "--margin", "0.2", "--stage-dir", stage,
+                                        "--stage-only", "--out", d])
+        self.assertEqual(code, 0, out + err)
+        meta_path = os.path.join(stage, "5339", "meta.json")
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        meta["stageFormat"] = 999
+        with open(meta_path, "w", encoding="utf-8") as f:
+            json.dump(meta, f)
+        code, out, err = self.run_main(["--regions", "5239,5339", "--stage-dir", stage, "--finish-only",
+                                        "--out", d])
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("形の版", err)
+        self.assertIn(meta_path, err)
+        self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
 
     def test_stage_records_time_and_memory(self):
         code, out, err, d = self.build()

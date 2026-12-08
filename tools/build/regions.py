@@ -34,6 +34,8 @@ from .meshout import (
 )
 
 STAGE_MAGIC = b"ANZS"
+# 途中のファイルの形の版（meta.json の stageFormat）。形を変えたら上げる。違う版の途中のファイルは使わない
+STAGE_FORMAT = 1
 NODES_FILE, EDGES_FILE, BORDER_FILE, META_FILE, MESH_DIR = "nodes.bin", "edges.bin", "border.bin", "meta.json", "m"
 BORDER_FIELDS = ("id", "from", "to", "fromMesh", "toMesh", "len", "flags", "kmh", "nAcc", "accSum")
 BORDER_TYPES = ("q", "q", "q", "I", "I", "I", "B", "B", "I", "q")
@@ -78,20 +80,46 @@ def write_arrays(path: str, arrays) -> None:
             a.tofile(f)
 
 
-def read_arrays(path: str):
+class StageFileError(ValueError):
+    """途中のファイルが壊れている・形が違う。"""
+
+
+def read_arrays(path: str, types=None):
+    """write_arrays の逆。types（型コードの並び）があれば型も確かめる。列の長さはすべて同じであること。
+
+    壊れている（途中で切れている・印が違う・長さがそろわない）ときは、ファイルの名前を入れた StageFileError。
+    """
     out = []
-    with open(path, "rb") as f:
-        head = f.read(8)
-        if head[:4] != STAGE_MAGIC:
-            raise ValueError("途中のファイルではありません: %s" % path)
-        (count,) = struct.unpack("<I", head[4:])
-        for _ in range(count):
-            tc, n = struct.unpack("<cQ", f.read(9))
-            a = array(tc.decode("ascii"))
-            a.fromfile(f, n)
-            if sys.byteorder != "little":
-                a.byteswap()
-            out.append(a)
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+            if len(head) != 8 or head[:4] != STAGE_MAGIC:
+                raise StageFileError("途中のファイルではありません: %s" % path)
+            (count,) = struct.unpack("<I", head[4:])
+            for _ in range(count):
+                h = f.read(9)
+                if len(h) != 9:
+                    raise StageFileError("途中のファイルが途中で切れています: %s" % path)
+                tc, n = struct.unpack("<cQ", h)
+                a = array(tc.decode("ascii"))
+                try:
+                    a.fromfile(f, n)
+                except EOFError:
+                    raise StageFileError("途中のファイルが途中で切れています: %s" % path)
+                if sys.byteorder != "little":
+                    a.byteswap()
+                out.append(a)
+            if f.read(1):
+                raise StageFileError("途中のファイルの終わりに余分なバイトがあります: %s" % path)
+    except (OSError, struct.error, UnicodeDecodeError, ValueError) as e:
+        if isinstance(e, StageFileError):
+            raise
+        raise StageFileError("途中のファイルを読めません: %s（%s）" % (path, e))
+    if types is not None and tuple(a.typecode for a in out) != tuple(types):
+        raise StageFileError("途中のファイルの形が違います: %s" % path)
+    if len({len(a) for a in out}) > 1:
+        raise StageFileError("途中のファイルの列の長さがそろっていません: %s（%s）" % (
+            path, "・".join(str(len(a)) for a in out)))
     return out
 
 
@@ -155,11 +183,10 @@ def write_stage(stage_dir: str, graph, accidents, edge_acc, codes, meta: dict) -
         meshes.append(code)
         raw_total += len(raw)
         raw_max = max(raw_max, (len(raw), code))
-    meta = dict(meta, codes=sorted(codes), meshes=meshes, rawBytes=raw_total, rawMax=list(raw_max),
+    meta = dict(meta, stageFormat=STAGE_FORMAT, codes=sorted(codes), meshes=meshes, rawBytes=raw_total, rawMax=list(raw_max),
                 maxCarKmh=mstats.get("maxCarKmh", 0), nodes=n_home,
                 innerEdges=n_inner, borderEdges=n_border)
-    with open(os.path.join(part, META_FILE), "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False, indent=1)
+    write_meta(part, meta)
     if os.path.exists(stage_dir):
         shutil.rmtree(stage_dir)
     os.replace(part, stage_dir)
@@ -168,15 +195,28 @@ def write_stage(stage_dir: str, graph, accidents, edge_acc, codes, meta: dict) -
 
 def stage_node_ids(stage_dir):
     """家がこの地域にある節点の nodeId（小さい順の array('q')）。"""
-    return read_arrays(os.path.join(stage_dir, NODES_FILE))[0]
+    return read_arrays(os.path.join(stage_dir, NODES_FILE), ("q",))[0]
+
+
+def write_meta(stage_dir: str, meta: dict) -> None:
+    """meta.json を書く（.tmp に書いてから置き換える）。"""
+    _write(os.path.join(stage_dir, META_FILE), json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8"))
 
 
 def read_meta(stage_dir: str) -> dict:
+    """地域の meta.json。無ければ FileNotFoundError、壊れている・形の版が違えば StageFileError。"""
     path = os.path.join(stage_dir, META_FILE)
     if not os.path.exists(path):
         raise FileNotFoundError("地域の途中のファイルがありません（作り終えていません）: %s" % stage_dir)
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError) as e:
+        raise StageFileError("地域の meta.json を読めません: %s（%s）" % (path, e))
+    if meta.get("stageFormat") != STAGE_FORMAT:
+        raise StageFileError("地域の途中のファイルの形の版が違います: %s（%r。この工程は %d）。地域ごとの工程から作り直してください"
+                             % (path, meta.get("stageFormat"), STAGE_FORMAT))
+    return meta
 
 
 # --- ② 全国 ----------------------------------------------------------------------------------
@@ -186,30 +226,54 @@ def _describe(rec, name):
         name, rec[1], rec[2], rec[5] / 10.0, rec[6], rec[7], rec[8])
 
 
-def merge_border(stage_dirs, names, log=print):
-    """全地域の境の辺を番号でまとめる。2 つの地域にある辺は中身を突き合わせ、食い違えば BorderMismatch。
+def mesh_owners(metas):
+    """区画コード → その区画を持つ地域の位置（metas の添字）。2 つの地域に入る区画があれば ValueError。"""
+    owner = {}
+    for s, m in enumerate(metas):
+        for c in m["codes"]:
+            if c in owner:
+                raise ValueError("区画 %s が 2 つの地域（%s と %s）に入っています" % (c, metas[owner[c]]["name"], m["name"]))
+            owner[c] = s
+    return owner
 
+
+def merge_border(stage_dirs, names, owner, log=print):
+    """全地域の境の辺を番号でまとめ、隣の地域と突き合わせる。食い違えば BorderMismatch。
+
+    境の辺は、両端の家の地域を両方とも作っていれば、その両方の border.bin に同じ中身で入るはず。
+    中身が違うもの、または片方の地域の border.bin に無いもの（その地域では区切りが違い、同じ番号が地域の中の辺に
+    なっている・別の番号になっている）を食い違いとする。owner = mesh_owners の結果。
     戻り値: {辺の番号: 中身の tuple（BORDER_FIELDS の順）}。
     """
-    merged, where = {}, {}
+    merged, seen = {}, {}
     shared, bad = 0, []
     for s, d in enumerate(stage_dirs):
-        cols = read_arrays(os.path.join(d, BORDER_FILE))
+        cols = read_arrays(os.path.join(d, BORDER_FILE), BORDER_TYPES)
         for k in range(len(cols[0])):
             rec = tuple(c[k] for c in cols)
             eid = rec[0]
             old = merged.get(eid)
             if old is None:
                 merged[eid] = rec
-                where[eid] = s
+                seen[eid] = [s]
                 continue
             shared += 1
+            seen[eid].append(s)
             if old != rec:
-                bad.append((eid, old, names[where[eid]], rec, names[s]))
-    log("境の辺 %d 本（2 つの地域にあるもの %d 本、食い違い %d 本）" % (len(merged), shared, len(bad)))
+                bad.append((eid, "%s / %s" % (_describe(old, names[seen[eid][0]]), _describe(rec, names[s]))))
+    missing = 0
+    for eid, rec in merged.items():
+        want = {owner.get("%06d" % rec[3]), owner.get("%06d" % rec[4])} - {None}
+        lack = sorted(want - set(seen[eid]))
+        if lack:
+            missing += 1
+            bad.append((eid, "%s / %s の境の辺には無い（区切りが違う）" % (
+                _describe(rec, names[seen[eid][0]]), "・".join(names[t] for t in lack))))
+    log("境の辺 %d 本（2 つの地域にあるもの %d 本、食い違い %d 本、うち片側に無いもの %d 本）" % (
+        len(merged), shared, len(bad), missing))
     if bad:
-        ex = ["辺 %d（way %d の位置 %d から）: %s / %s" % (
-            eid, eid // 4096, eid % 4096, _describe(a, an), _describe(b, bn)) for eid, a, an, b, bn in bad[:MAX_EXAMPLES]]
+        ex = ["辺 %d（way %d の位置 %d から）: %s" % (eid, eid // 4096, eid % 4096, txt)
+              for eid, txt in bad[:MAX_EXAMPLES]]
         raise BorderMismatch("隣り合う地域で、同じ番号の辺が %d 本食い違いました（広げ幅を大きくして作り直す）。例:\n  %s"
                              % (len(bad), "\n  ".join(ex)))
     return merged
@@ -219,14 +283,10 @@ class NodeIndex:
     """node ID と家の区画から、全国の節点の番号を引く（地域ごとの nodeId の配列を二分探索）。"""
 
     def __init__(self, stage_dirs, metas):
-        self.ids, self.offset, self.owner = [], [], {}
+        self.ids, self.offset, self.owner = [], [], mesh_owners(metas)
+        self.names = [m["name"] for m in metas]
         total = 0
-        for s, (d, m) in enumerate(zip(stage_dirs, metas)):
-            for c in m["codes"]:
-                if c in self.owner:
-                    raise ValueError("区画 %s が 2 つの地域（%s と %s）に入っています" % (
-                        c, metas[self.owner[c]]["name"], m["name"]))
-                self.owner[c] = s
+        for s, d in enumerate(stage_dirs):
             ids = stage_node_ids(d)
             self.ids.append(ids)
             self.offset.append(total)
@@ -247,7 +307,7 @@ class NodeIndex:
         ids = self.ids[s]
         p = bisect_left(ids, nid)
         if p == len(ids) or ids[p] != nid:
-            raise ValueError("節点 %d が地域 %s の一覧にありません" % (nid, s))
+            raise ValueError("節点 %d が地域 %s の一覧にありません（家の区画 %s）" % (nid, self.names[s], home))
         return self.offset[s] + p
 
 
@@ -274,11 +334,11 @@ def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes:
     if os.path.exists(version_dir):
         raise FileExistsError("版の置き場所がもうあります（上書きしません）: %s" % version_dir)
 
-    border = merge_border(stage_dirs, names, log)
     nodes = NodeIndex(stage_dirs, metas)
+    border = merge_border(stage_dirs, names, nodes.owner, log)
     efrom, eto, eflags, ekmh = array("I"), array("I"), bytearray(), bytearray()
     for s, d in enumerate(stage_dirs):
-        f, t, fl, k = read_arrays(os.path.join(d, EDGES_FILE))
+        f, t, fl, k = read_arrays(os.path.join(d, EDGES_FILE), ("I", "I", "B", "B"))
         off = nodes.offset[s]
         efrom.extend(x + off for x in f)
         eto.extend(x + off for x in t)

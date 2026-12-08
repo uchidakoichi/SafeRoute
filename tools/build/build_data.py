@@ -42,7 +42,8 @@ from .meshout import FORMAT_VERSION, LimitError, meshes_in_bbox, written_mesh
 from .osm import build_graph
 from .places import build_places, write_places
 from .regions import (
-    BorderMismatch, finish, is_region_code, max_rss, read_meta, region_bbox, region_meshes, rss_text, write_stage,
+    BorderMismatch, finish, is_region_code, max_rss, read_meta, region_bbox, region_meshes, rss_text, write_meta,
+    write_stage,
 )
 
 try:
@@ -190,8 +191,7 @@ def run_stage(name, read_box, codes, pbf, raw_dir, stage_dir, margin, refresh, p
         _err(str(e))
         return 1
     meta.update(seconds=round(time.time() - t0, 1), maxRss=max_rss())
-    with open(os.path.join(stage_dir, "meta.json"), "w", encoding="utf-8") as f:
-        json.dump(meta, f, ensure_ascii=False, indent=1)
+    write_meta(stage_dir, meta)
     return 0
 
 
@@ -315,7 +315,7 @@ def main(argv=None):
 
     try:
         metas = [read_meta(d) for d in stage_dirs]
-    except FileNotFoundError as e:
+    except (FileNotFoundError, ValueError) as e:
         _err(str(e))
         return 1
     if args.area is not None and not args.finish_only:
