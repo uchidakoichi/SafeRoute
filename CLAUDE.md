@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DIR] [--refresh] [--places-only]
                                                  # 区画データ（formatVersion 2、区画は gzip の .bin.gz）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票 CSV は <作業の場所>/raw/npa/。--refresh は本票 CSV を取り直す、--places-only は places.json だけ）
                                                  # 作業の場所 = 環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる
-uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.15] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
+uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.05] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
 tools/fetch_osm.sh kanto                         # Geofabrik の PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合）
 tools/deploy-data.sh [--stage]                   # <作業の場所>/data/ をデータ用の Pages（anzennavi-data）へ出す
