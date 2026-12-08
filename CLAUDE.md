@@ -9,7 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```
 python3 -m tools.build.build_data [--refresh] [--places-only]   # public/data/fujisawa/*.json を作り直す（--refresh は元データを取り直す、--places-only は places.json だけ）
 npm test                                         # node --test tests/js/*.test.mjs（ディレクトリ指定は不可）
-python3 -m unittest discover -s tests/python     # Python のテスト
+uv run python -m unittest discover -s tests/python   # Python のテスト（pyproject.toml の osmium を入れて動かす）
+python3 -m unittest discover -s tests/python     # osmium なしで動かす（PBF のテストは飛ばす）
 node --test tests/js/router.test.mjs             # JS を 1 ファイルだけ
 python3 -m unittest tests.python.test_osm        # Python を 1 モジュールだけ
 python3 -m http.server 8765 -d public            # 手元で動かす
@@ -25,7 +26,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 事実だけでルートを出す: 重さは事故の地点・種類・程度だけ。道の種類による罰や交通量の補正は入れない。本票は死亡・負傷の 2 区分だけなので、死亡を重く数えるだけにする。
 - 画面の文言はすべて `public/js/strings.js`。外部から来た文字は `textContent` で入れる。
 - 自主基準の値（範囲・半径 20 m・重み・安全重視度・遠回り上限・道に寄せる 300 m・速さ）は設計者の判断。公式の根拠のある値と混ぜず、README の「自主基準」の表を一緒に直す。
-- Python は 3.9 の標準ライブラリだけ（`match` 文・`X | Y` 型注釈は使わない）。
+- Python は 3.9。標準ライブラリのほかは pyosmium（`osmium==4.3.2`、`pyproject.toml`）だけ（`match` 文・`X | Y` 型注釈は使わない）。PBF を読むのは `tools/build/pbf.py`。
 - JS はビルド工程なし・npm の依存なし。外部の部品は Leaflet だけ。
 - 1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまで（Cloudflare Pages の上限）。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。

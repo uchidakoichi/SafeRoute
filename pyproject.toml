@@ -1,0 +1,6 @@
+[project]
+name = "saferoute-build"
+version = "0.0.0"
+description = "安全ナビのデータを作る工程（tools/build）"
+requires-python = ">=3.9"
+dependencies = ["osmium==4.3.2"]

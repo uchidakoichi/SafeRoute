@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
 from .config import (
-    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, NO_ACCESS_HIGHWAYS, OVERPASS_URL,
+    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS, OVERPASS_URL,
 )
 
 # 辺の通れる手段。FWD は辺の a→b（way の node 順）の向き。
@@ -39,11 +39,14 @@ class Edge:
     length_m: float
     flags: int
     car_kmh: float
+    # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + その way から切り出した順番（0, 1, 2…）
+    id: int = -1
 
 
 @dataclass
 class Graph:
     nodes: List[Coord] = field(default_factory=list)
+    node_ids: List[int] = field(default_factory=list)  # nodes[i] の OSM の node ID
     edges: List[Edge] = field(default_factory=list)
     turn_bans: List[Tuple[int, int]] = field(default_factory=list)
     # 扱えなかった右左折禁止の件数（via_way / except_motorcar / unresolved / unsupported）
@@ -225,6 +228,7 @@ def build_graph(osm: dict) -> Graph:
         if nid not in index:
             index[nid] = len(g.nodes)
             g.nodes.append(pos[nid])
+            g.node_ids.append(nid)
         return index[nid]
 
     for wid, ids, flags, kmh in kept:
@@ -235,8 +239,12 @@ def build_graph(osm: dict) -> Graph:
             seg = ids[start:i + 1]
             coords = [pos[n] for n in seg]
             length = sum(haversine_m(coords[k], coords[k + 1]) for k in range(len(coords) - 1))
-            g.edges.append(Edge(node_index(seg[0]), node_index(seg[-1]), coords, length, flags, kmh))
-            way_edges.setdefault(wid, []).append(len(g.edges) - 1)
+            pieces = way_edges.setdefault(wid, [])
+            if len(pieces) >= EDGE_IDS_PER_WAY:
+                raise ValueError("way %d が %d 区切りを超えました（辺の番号が足りません）" % (wid, EDGE_IDS_PER_WAY))
+            g.edges.append(Edge(node_index(seg[0]), node_index(seg[-1]), coords, length, flags, kmh,
+                                wid * EDGE_IDS_PER_WAY + len(pieces)))
+            pieces.append(len(g.edges) - 1)
             start = i
 
     _add_turn_bans(g, relations, index, way_edges)

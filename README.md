@@ -18,7 +18,8 @@ http://localhost:8765/ を開きます。
 
 ```
 npm test
-python3 -m unittest discover -s tests/python
+uv run python -m unittest discover -s tests/python   # PBF を読むテストも動かす（pyproject.toml の osmium を使う）
+python3 -m unittest discover -s tests/python         # osmium なし（PBF のテストは飛ばす）
 ```
 
 ## データの作り直し方

@@ -6,6 +6,10 @@ NPA_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/ho
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
+# 辺の番号 = way ID × この値 + way の中の区切りの順番。1 本の way がこれを超えて区切られたら止める。
+# 設計で決めた番号の形（2^53 未満に収まる）。変えると番号がすべて変わる
+EDGE_IDS_PER_WAY = 4096
+
 # どの手段でも通れない highway の値
 NO_ACCESS_HIGHWAYS = frozenset([
     "proposed", "construction", "abandoned", "platform", "raceway",
