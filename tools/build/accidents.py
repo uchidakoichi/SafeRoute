@@ -59,11 +59,22 @@ def read_accidents(path, bbox, stats=None, year=None):
 
     year（本票のファイルの年）を渡すと、各事故に番号 id を付ける（ROWS_PER_YEAR を参照）。
     """
+    south, west, north, east = bbox
+
+    def inside(lat, lon):
+        return south <= lat <= north and west <= lon <= east
+    return [item for item, _ in scan_accidents(path, inside, stats, year)]
+
+
+def scan_accidents(path, select, stats=None, year=None):
+    """本票 CSV の行のうち select(緯度, 経度) が偽でないものを (事故, select の値) にして順に返す（ジェネレータ）。
+
+    緯度・経度は丸める前の値で渡す。当事者種別は select が偽でない行だけ調べる（範囲の外の行では止まらない）。
+    stats・year は read_accidents と同じ（kept は select が偽でなかった行の数）。
+    """
     if stats is None:
         stats = {}
     stats.update(rows=0, with_coords=0, kept=0)
-    south, west, north, east = bbox
-    out = []
     with open(path, encoding="cp932", newline="") as f:
         reader = csv.reader(f)
         header = next(reader)
@@ -81,7 +92,8 @@ def read_accidents(path, bbox, stats=None, year=None):
             stats["with_coords"] += 1
             lat = dms_to_deg(row[idx[COL_LAT]])
             lon = dms_to_deg(row[idx[COL_LON]])
-            if not (south <= lat <= north and west <= lon <= east):
+            where = select(lat, lon)
+            if not where:
                 continue
             stats["kept"] += 1
             item = {
@@ -96,5 +108,4 @@ def read_accidents(path, bbox, stats=None, year=None):
                 if stats["rows"] >= ROWS_PER_YEAR:
                     raise ValueError("データ行が %d を超えました（事故の番号が足りません）" % ROWS_PER_YEAR)
                 item["id"] = year * ROWS_PER_YEAR + stats["rows"]
-            out.append(item)
-    return out
+            yield item, where

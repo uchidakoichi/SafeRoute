@@ -124,6 +124,10 @@ class RegionalBuildTest(unittest.TestCase):
             mock.patch.dict(os.environ, {"SAFEROUTE_WORK": work.name}),
             mock.patch.object(build_data, "read_pbf", fake_reader(nodes, ways)),
             mock.patch.object(build_data, "ensure_filtered", lambda path: path),
+            # 地域ごとに分ける工程は test_split.py で確かめる。ここでは全体をそのまま読む
+            mock.patch.object(build_data, "ensure_split", lambda src, codes, m, out: {c: src for c in codes}),
+            mock.patch.object(build_data, "ensure_split_accidents",
+                              lambda raw, codes, m, out, refresh: dict.fromkeys(codes)),
             mock.patch.object(build_data, "load_accidents", fake_load),
             mock.patch.object(build_data, "SNAP_MIN_COMPONENT", min_component),
         ]

@@ -62,6 +62,59 @@ def region_bbox(code: str):
     return (p * LAT1_SEC / 3600, u + 100.0, (p + 1) * LAT1_SEC / 3600, u + 101.0)
 
 
+def read_box(code: str, margin: float):
+    """地域の工程が読む範囲 = 1 次区画を四方に margin 度広げたもの。地域ごとに分ける工程も同じ値を使う。"""
+    s, w, n, e = region_bbox(code)
+    return (s - margin, w - margin, n + margin, e + margin)
+
+
+class RegionLocator:
+    """点（緯度, 経度）を読む範囲（read_box）に含む地域を引く。codes の地域だけを、名前の順の tuple で返す。
+
+    範囲の比べ方は pbf.read_pbf・accidents.read_accidents と同じ（両端を含む）。区画の中ほど（どの隣の読む範囲にも
+    入らないところ）は区画ごとに覚えた答えを返し、縁の近くだけ周りの地域の範囲を 1 つずつ比べる。
+    """
+
+    def __init__(self, codes, margin: float):
+        self.codes = tuple(sorted(set(codes)))
+        self.boxes = {c: read_box(c, margin) for c in self.codes}
+        self.margin = margin
+        # 縁の近くで比べる周りの地域の数（広げ幅が 1 次区画の高さ 2/3 度を超えても漏れないように）
+        self.reach = int(margin * 3600 // LAT1_SEC) + 1
+        self._inner = {}  # (p, u) → (南, 西, 北, 東, 答え)。この内側（縁を含まない）なら答えは区画だけで決まる
+
+    def _near(self, p, u, lat, lon):
+        out = []
+        k = self.reach
+        for dp in range(-k, k + 1):
+            for du in range(-k, k + 1):
+                pp, uu = p + dp, u + du
+                if not (0 <= pp <= 99 and 0 <= uu <= 99):
+                    continue
+                c = "%02d%02d" % (pp, uu)
+                b = self.boxes.get(c)
+                if b is not None and b[0] <= lat <= b[2] and b[1] <= lon <= b[3]:
+                    out.append(c)
+        return tuple(sorted(out))
+
+    def at(self, lat: float, lon: float):
+        p = int((lat * 3600) // LAT1_SEC)
+        u = int(lon // 1) - 100
+        inner = self._inner.get((p, u))
+        if inner is None:
+            if 0 <= p <= 99 and 0 <= u <= 99:
+                c = "%02d%02d" % (p, u)
+                s, w, n, e = region_bbox(c)
+                m = self.margin
+                inner = (s + m, w + m, n - m, e - m, (c,) if c in self.boxes else ())
+            else:
+                inner = (1.0, 1.0, -1.0, -1.0, ())  # 空（いつも周りを比べる）
+            self._inner[(p, u)] = inner
+        if inner[0] < lat < inner[2] and inner[1] < lon < inner[3]:
+            return inner[4]
+        return self._near(p, u, lat, lon)
+
+
 def region_meshes(code: str):
     """1 次区画の中の 2 次区画（8 × 8）のコード。"""
     return ["%s%d%d" % (code, q, v) for q in range(8) for v in range(8)]

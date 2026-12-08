@@ -32,7 +32,7 @@ import sys
 import time
 import urllib.request
 
-from .accidents import read_accidents
+from .accidents import read_accidents, scan_accidents
 from .attach import attach
 from .config import (
     AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
@@ -42,14 +42,14 @@ from .meshout import FORMAT_VERSION, LimitError, meshes_in_bbox, written_mesh
 from .osm import build_graph
 from .places import build_places, write_places
 from .regions import (
-    BorderMismatch, finish, is_region_code, max_rss, read_meta, region_bbox, region_meshes, rss_text, write_meta,
-    write_stage,
+    BorderMismatch, RegionLocator, finish, is_region_code, max_rss, read_box, read_meta, region_meshes,
+    rss_text, write_meta, write_stage,
 )
 
 try:
-    from .pbf import ensure_filtered, place_elements, read_pbf, region_codes
+    from .pbf import ensure_filtered, ensure_split, place_elements, read_pbf, region_codes
 except ImportError:  # osmium が無い環境（テストでは差し替える）
-    ensure_filtered = place_elements = read_pbf = region_codes = None
+    ensure_filtered = ensure_split = place_elements = read_pbf = region_codes = None
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -88,21 +88,134 @@ def _download(url, path):
     os.replace(tmp, path)
 
 
+def _csv_path(raw_dir, y, refresh):
+    """本票 CSV の場所（無いか refresh なら取る）。"""
+    os.makedirs(raw_dir, exist_ok=True)
+    path = os.path.join(raw_dir, "honhyo_%d.csv" % y)
+    if refresh or not os.path.exists(path):
+        print("取得: %d年 CSV" % y, flush=True)
+        _download(NPA_URL.format(y=y), path)
+    return path
+
+
 def load_accidents(raw_dir, bbox, refresh):
     """本票 CSV（無ければ取得）を読み、bbox の中の事故（番号付き）と年ごとの件数を返す。"""
     accidents, per_year = [], []
-    os.makedirs(raw_dir, exist_ok=True)
     for y in YEARS:
-        path = os.path.join(raw_dir, "honhyo_%d.csv" % y)
-        if refresh or not os.path.exists(path):
-            print("取得: %d年 CSV" % y, flush=True)
-            _download(NPA_URL.format(y=y), path)
+        path = _csv_path(raw_dir, y, refresh)
         stats = {}
         try:
             accidents += read_accidents(path, bbox, stats, year=y)
         except ValueError as e:
             raise ValueError("%d年 %s（ここまでに読んだ行数 %d）" % (y, e, stats.get("rows", 0)))
         per_year.append((y, stats))
+    return accidents, per_year
+
+
+SPLIT_ACC_FORMAT = 1  # 地域ごとに分けた事故のファイルの形の版。変えたら上げる
+SPLIT_ACC_MANIFEST = "split.json"
+# 地域の事故のファイルの 1 行 = この順の値の配列（dict の鍵を行ごとに持たないため。読むと load_accidents と同じ dict）
+_ACC_KEYS = ("lat", "lon", "yyyymm", "cats", "severity", "pref", "id")
+
+
+def _csv_stamp(raw_dir):
+    out = {}
+    for y in YEARS:
+        st = os.stat(os.path.join(raw_dir, "honhyo_%d.csv" % y))
+        out[str(y)] = [st.st_size, st.st_mtime_ns]
+    return out
+
+
+def _split_accidents(raw_dir, codes, margin, out_dir):
+    """本票 CSV を 1 回だけ読み、地域ごとの読む範囲（read_box）の事故を <out_dir>/<地域>.jsonl に書く。
+
+    1 行に事故 1 件（_ACC_KEYS の順の値の配列。load_accidents と同じ順）、最後の行は {"perYear": 年ごとの件数}。
+    書きかけは <地域>.part.jsonl に書き、すべて書き終えてから名前を変える。
+    """
+    locator = RegionLocator(codes, margin)
+    parts = {c: os.path.join(out_dir, c + ".part.jsonl") for c in locator.codes}
+    paths = {c: os.path.join(out_dir, c + ".jsonl") for c in locator.codes}
+    files = {}
+    try:
+        for c in locator.codes:
+            files[c] = open(parts[c], "w", encoding="utf-8")
+        per_year = {c: [] for c in locator.codes}
+        for y in YEARS:
+            path = os.path.join(raw_dir, "honhyo_%d.csv" % y)
+            stats = {}
+            kept = dict.fromkeys(locator.codes, 0)
+            try:
+                for item, where in scan_accidents(path, locator.at, stats, year=y):
+                    line = json.dumps([item[k] for k in _ACC_KEYS], ensure_ascii=False, separators=(",", ":")) + "\n"
+                    for c in where:
+                        files[c].write(line)
+                        kept[c] += 1
+            except ValueError as e:
+                raise ValueError("%d年 %s（ここまでに読んだ行数 %d）" % (y, e, stats.get("rows", 0)))
+            for c in locator.codes:
+                per_year[c].append((y, dict(stats, kept=kept[c])))
+        for c in locator.codes:
+            files[c].write(json.dumps({"perYear": per_year[c]}) + "\n")
+            files[c].close()
+            os.replace(parts[c], paths[c])
+    except BaseException:
+        for f in files.values():
+            f.close()
+        for p in parts.values():
+            if os.path.exists(p):
+                os.remove(p)
+        raise
+    return paths
+
+
+def ensure_split_accidents(raw_dir, codes, margin, out_dir, refresh):
+    """地域 → 地域の事故のファイル（read_split_accidents で読む）。本票 CSV が 1 地域 10 秒を超えて読むのにかかるため
+    （関東で 11.4 秒）、全地域の分を 1 回で読んで分ける。<out_dir>/split.json（書き終えてから書く）があり、形の版・
+    margin・CSV（大きさと更新時刻）が同じで codes をすべて含んでいれば使い回す。refresh なら CSV を取り直して分け直す。"""
+    codes = sorted(set(codes))
+    for y in YEARS:
+        _csv_path(raw_dir, y, refresh)
+    manifest_path = os.path.join(out_dir, SPLIT_ACC_MANIFEST)
+    want = {"splitFormat": SPLIT_ACC_FORMAT, "margin": margin, "csv": _csv_stamp(raw_dir)}
+    if not refresh and os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding="utf-8") as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            m = {}
+        if (all(m.get(k) == v for k, v in want.items()) and set(codes) <= set(m.get("codes", []))
+                and all(os.path.exists(os.path.join(out_dir, c + ".jsonl")) for c in codes)):
+            return {c: os.path.join(out_dir, c + ".jsonl") for c in codes}
+    os.makedirs(out_dir, exist_ok=True)
+    if os.path.exists(manifest_path):
+        os.remove(manifest_path)
+    for f in os.listdir(out_dir):
+        if f.endswith(".jsonl"):
+            os.remove(os.path.join(out_dir, f))
+    t0 = time.time()
+    paths = _split_accidents(raw_dir, codes, margin, out_dir)
+    m = dict(want, codes=codes, seconds=round(time.time() - t0, 1))
+    tmp = manifest_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(tmp, manifest_path)
+    return paths
+
+
+def read_split_accidents(path):
+    """ensure_split_accidents が書いた地域の事故のファイル → (事故, 年ごとの件数)（load_accidents と同じ形）。"""
+    accidents, per_year, prefs = [], None, {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            obj = json.loads(line)
+            if isinstance(obj, dict):
+                per_year = [(y, st) for y, st in obj["perYear"]]
+            else:
+                a = dict(zip(_ACC_KEYS, obj))
+                a["pref"] = prefs.setdefault(a["pref"], a["pref"])  # 同じ文字列を使い回す
+                accidents.append(a)
+    if per_year is None:
+        raise ValueError("地域の事故のファイルが最後まで書かれていません: %s" % path)
     return accidents, per_year
 
 
@@ -147,17 +260,26 @@ def _expand(box, m):
     return (box[0] - m, box[1] - m, box[2] + m, box[3] + m)
 
 
-def run_stage(name, read_box, codes, pbf, raw_dir, stage_dir, margin, refresh, pref_codes=None):
-    """① 地域 1 つ: 読んで、道路網を組み、事故を結び付け、途中のファイルを書く。終了コードを返す。"""
+def run_stage(name, box, codes, pbf, raw_dir, stage_dir, margin, refresh, pref_codes=None, acc_path=None):
+    """① 地域 1 つ: 読んで、道路網を組み、事故を結び付け、途中のファイルを書く。終了コードを返す。
+
+    pbf は全体の絞った PBF か、その地域の PBF（ensure_split）。acc_path があれば、本票 CSV の代わりに地域ごとに
+    分けた事故のファイル（ensure_split_accidents）を読む。どちらで読んでも同じ途中のファイルになる。
+    """
     t0 = time.time()
     try:
-        accidents, per_year = load_accidents(raw_dir, read_box, refresh)
+        if acc_path:
+            accidents, per_year = read_split_accidents(acc_path)
+        else:
+            accidents, per_year = load_accidents(raw_dir, box, refresh)
     except ValueError as e:
         _err("本票 %s" % e)
         return 2
-    print("読み込み: %s（地域 %s を %.2f 度広げて読む: %s）" % (pbf, name, margin, ", ".join("%.4f" % v for v in read_box)),
+    t1 = time.time()
+    print("読み込み: %s（地域 %s を %.2f 度広げて読む: %s）" % (pbf, name, margin, ", ".join("%.4f" % v for v in box)),
           flush=True)
-    osm = read_pbf(pbf, read_box)
+    osm = read_pbf(pbf, box)
+    t2 = time.time()
     st = osm.get("stats", {})
     print("範囲の外の way を使うため落とした右左折禁止 %d 件（うち境で落とした右左折禁止 %d 件）" % (
         st.get("restrictions_dropped", 0), st.get("restrictions_dropped_at_border", 0)))
@@ -192,7 +314,7 @@ def run_stage(name, read_box, codes, pbf, raw_dir, stage_dir, margin, refresh, p
     by_pref = _report_unattached(in_acc, in_attached, pref_codes)
     meta = {
         "unattachedByPref": by_pref,
-        "name": name, "readBox": list(read_box), "graphEdges": len(graph.edges), "graphNodes": len(graph.nodes),
+        "name": name, "readBox": list(box), "graphEdges": len(graph.edges), "graphNodes": len(graph.nodes),
         "accInside": total, "accAttached": len(in_attached),
         "params": {"marginDeg": margin, "osmTimestamp": osm_ts, "years": [YEARS[0], YEARS[-1]],
                    "attachRadiusM": ATTACH_RADIUS_M},
@@ -203,21 +325,25 @@ def run_stage(name, read_box, codes, pbf, raw_dir, stage_dir, margin, refresh, p
     except ValueError as e:
         _err(str(e))
         return 1
-    meta.update(seconds=round(time.time() - t0, 1), maxRss=max_rss())
+    meta.update(seconds=round(time.time() - t0, 1), maxRss=max_rss(),
+                secondsAccidents=round(t1 - t0, 1), secondsPbf=round(t2 - t1, 1))
     write_meta(stage_dir, meta)
     return 0
 
 
-def _spawn_stage(code, pbf, stage_root, margin, refresh):
+def _spawn_stage(code, pbf, stage_root, margin, refresh, acc_path=None):
     """① を子プロセスで動かす（地域ごとの最大 RSS を測るため、またメモリを地域ごとに手放すため）。"""
     cmd = [sys.executable, "-m", "tools.build.build_data", "--stage-region", code, "--pbf", pbf,
            "--stage-dir", stage_root, "--margin", repr(margin)] + (["--refresh"] if refresh else [])
+    if acc_path:
+        cmd += ["--accidents", acc_path]
     return subprocess.call(cmd, cwd=REPO_ROOT)
 
 
 def _print_stage(meta):
-    print("地域 %s: %.1f 秒、最大 RSS %s（読んだ範囲の辺 %d / 点 %d、区画 %d、圧縮前 %d バイト、境の辺 %d）" % (
-        meta["name"], meta.get("seconds", 0.0), rss_text(meta.get("maxRss", 0)), meta["graphEdges"],
+    print("地域 %s: %.1f 秒（本票 %.1f 秒・PBF %.1f 秒）、最大 RSS %s（読んだ範囲の辺 %d / 点 %d、区画 %d、圧縮前 %d バイト、境の辺 %d）" % (
+        meta["name"], meta.get("seconds", 0.0), meta.get("secondsAccidents", 0.0), meta.get("secondsPbf", 0.0),
+        rss_text(meta.get("maxRss", 0)), meta["graphEdges"],
         meta["graphNodes"], len(meta["meshes"]), meta["rawBytes"], meta["borderEdges"]), flush=True)
 
 
@@ -234,7 +360,8 @@ def main(argv=None):
     ap.add_argument("--in-process", action="store_true", help="地域ごとの工程を子プロセスにせず、このプロセスで動かす")
     ap.add_argument("--stage-only", action="store_true", help="地域ごとの工程だけ")
     ap.add_argument("--finish-only", action="store_true", help="全体の工程だけ（地域ごとの途中のファイルを使う）")
-    ap.add_argument("--stage-region", help=argparse.SUPPRESS)  # 子プロセス用。--pbf は絞った PBF
+    ap.add_argument("--stage-region", help=argparse.SUPPRESS)  # 子プロセス用。--pbf は地域の PBF
+    ap.add_argument("--accidents", help=argparse.SUPPRESS)  # 子プロセス用。地域ごとに分けた事故のファイル
     ap.add_argument("--unattached-limit", type=float, default=0.10,
                     help="結び付かなかった事故の割合の上限（既定 0.10）。PBF の端の地域が隣の県の事故を含む測定でだけ上げる")
     ap.add_argument("--refresh", action="store_true", help="本票 CSV を取り直す")
@@ -275,10 +402,10 @@ def main(argv=None):
     stage_root = args.stage_dir or os.path.join(work, "stage")
     npa_dir = os.path.join(raw_dir, "npa")
 
-    if args.stage_region:  # 子プロセス: --pbf は絞った PBF
+    if args.stage_region:  # 子プロセス: --pbf は地域の PBF（または絞った PBF）
         code = args.stage_region
-        return run_stage(code, _expand(region_bbox(code), args.margin), region_meshes(code), args.pbf, npa_dir,
-                         os.path.join(stage_root, code), args.margin, args.refresh)
+        return run_stage(code, read_box(code, args.margin), region_meshes(code), args.pbf, npa_dir,
+                         os.path.join(stage_root, code), args.margin, args.refresh, acc_path=args.accidents)
 
     pbf = args.pbf
     if not (args.finish_only and args.regions):  # --regions の ② だけなら PBF は使わない
@@ -317,13 +444,26 @@ def main(argv=None):
         names = sorted(set(region_list))
         stage_dirs = [os.path.join(stage_root, c) for c in names]
         if not args.finish_only:
+            # 絞った PBF と本票 CSV を、地域ごとに 1 回で分ける（地域の工程は自分の分だけ読む）
+            t0 = time.time()
+            split_dir = os.path.join(work, "split", os.path.basename(pbf)[:-len(".osm.pbf")]
+                                     if pbf.endswith(".osm.pbf") else os.path.basename(pbf))
+            print("分ける: %s → %s" % (pbf, split_dir), flush=True)
+            region_pbf = ensure_split(pbf, names, args.margin, split_dir)
+            t1 = time.time()
+            try:
+                region_acc = ensure_split_accidents(npa_dir, names, args.margin, os.path.join(work, "split", "npa"),
+                                                    args.refresh)
+            except ValueError as e:
+                _err("本票 %s" % e)
+                return 2
+            print("分ける: PBF %.1f 秒・本票 %.1f 秒、最大 RSS %s" % (t1 - t0, time.time() - t1, rss_text()), flush=True)
             for k, code in enumerate(names):
-                refresh = args.refresh and k == 0
                 if args.in_process:
-                    rc = run_stage(code, _expand(region_bbox(code), args.margin), region_meshes(code), pbf, npa_dir,
-                                   stage_dirs[k], args.margin, refresh)
+                    rc = run_stage(code, read_box(code, args.margin), region_meshes(code), region_pbf[code], npa_dir,
+                                   stage_dirs[k], args.margin, False, acc_path=region_acc[code])
                 else:
-                    rc = _spawn_stage(code, pbf, stage_root, args.margin, refresh)
+                    rc = _spawn_stage(code, region_pbf[code], stage_root, args.margin, False, region_acc[code])
                 if rc:
                     _err("地域 %s で止まりました（終了コード %d）" % (code, rc))
                     return rc
