@@ -1,6 +1,6 @@
 # SafeRoute 藤沢
 
-公開先: https://saferoute.uchidakoichi.workers.dev （Cloudflare Workers、2026-12-08 公開）
+公開先: https://anzennavi.pages.dev/ （Cloudflare Pages、2026-12-08 から。それまでの https://saferoute.uchidakoichi.workers.dev は旧公開先）
 
 藤沢市内で、出発地と目的地のあいだの「最短のルート」と「過去の人身事故を避けるルート」を地図に並べて出す静的な Web アプリです。ビルド工程も npm の依存もありません（外部の部品は Leaflet だけ）。
 
@@ -117,10 +117,12 @@ python3 -m tools.build.build_data --places-only --refresh  # 地名と行政区�
 
 ## Cloudflare への出し方
 
-`wrangler.jsonc` は `public/` を静的アセットとして出す設定です。
+`wrangler.jsonc` は Cloudflare Pages のプロジェクト `anzennavi` に `public/` を出す設定です。
 
 ```
-npx wrangler deploy
+npx wrangler pages deploy
 ```
 
-初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満が条件です（いちばん大きい `graph.json` は約 14.4 MB）。
+プロジェクトは 2026-12-08 に `npx wrangler pages project create anzennavi --production-branch main --force` で作りました（wrangler 4.171 は `--force` が無いと Workers 側へ回して失敗したため。作った後は `--force` は要りません）。
+
+初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまでが条件です（[Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）（いちばん大きい `graph.json` は約 14.4 MB）。
