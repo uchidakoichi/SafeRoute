@@ -117,6 +117,13 @@ class ReadPbfTest(unittest.TestCase):
         self.assertEqual(ids(osm, "way"), [100, 101, 102, 105])  # 103 は外。102 は境をまたぐので丸ごと
         self.assertEqual(ids(osm, "relation"), [200, 201])  # 202 は 103 を使うので落ちる
         self.assertEqual(ids(osm, "node"), [1, 2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(osm["stats"], {"restrictions_dropped": 1, "restrictions_dropped_at_border": 0})
+
+    def test_restriction_cut_by_border_is_counted(self):
+        osm = self.read_pbf(TINY, bbox=(35.0, 139.0, 35.1, 139.065))  # 102 は 3・6・7・8 だけなので外
+        self.assertNotIn(102, ids(osm, "way"))
+        # 200 は 100（中）と 102（外）を使う → 境で落ちる。202 は丸ごと外
+        self.assertEqual(osm["stats"], {"restrictions_dropped": 2, "restrictions_dropped_at_border": 1})
 
     def test_timestamp_from_header(self):
         self.assertEqual(self.read_pbf(TINY)["osm3s"]["timestamp_osm_base"], "")

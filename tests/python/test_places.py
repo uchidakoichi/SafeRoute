@@ -8,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.places import (  # noqa: E402
-    build_places, load_boundaries, municipality, places_query, write_places,
+    build_places, load_boundaries, municipality, write_places,
 )
 
 FIXTURE = os.path.join(ROOT, "tests", "python", "fixtures", "overpass_places_small.json")
@@ -18,17 +18,6 @@ BBOX = (35.28, 139.39, 35.45, 139.54)
 def load_fixture():
     with open(FIXTURE, encoding="utf-8") as f:
         return json.load(f)
-
-
-class QueryTest(unittest.TestCase):
-    def test_query_asks_places_signals_and_boundaries_in_bbox(self):
-        q = places_query(BBOX)
-        box = "(35.28,139.39,35.45,139.54)"
-        self.assertIn('nwr["place"~"^(neighbourhood|quarter|suburb)$"]["name"]' + box, q)
-        self.assertIn('node["highway"="traffic_signals"]["name"]' + box, q)
-        self.assertIn("out center tags;", q)
-        self.assertIn('rel["boundary"="administrative"]["admin_level"~"^(7|8)$"]' + box, q)
-        self.assertIn("out geom;", q)
 
 
 class MunicipalityTest(unittest.TestCase):

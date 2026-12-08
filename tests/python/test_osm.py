@@ -1,15 +1,13 @@
 import json
 import os
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.osm import (  # noqa: E402
-    build_graph, mode_flags, haversine_m, overpass_query, fetch_overpass, parse_overpass_response,
+    build_graph, mode_flags, haversine_m,
     FOOT, BIKE_FWD, BIKE_BWD, CAR_FWD, CAR_BWD,
 )
 
@@ -121,38 +119,6 @@ class ModeFlagsTest(unittest.TestCase):
     def test_roundabout_oneway_no_is_two_way_for_bike(self):
         f = mode_flags({"highway": "residential", "junction": "roundabout", "oneway": "no"})
         self.assertEqual(f, FOOT | BIKE_FWD | BIKE_BWD | CAR_FWD | CAR_BWD)
-
-
-class FetchTest(unittest.TestCase):
-    def test_parse_rejects_bad_responses(self):
-        for body in (b"<html>busy</html>", b"[]", b'{"foo":1}', b'{"elements":{}}',
-                     b'{"elements":[],"remark":"runtime error: Query timed out"}',
-                     b'{"elements":[],"remark":"Error: out of memory"}'):
-            with self.assertRaises(ValueError, msg=body):
-                parse_overpass_response(body)
-        self.assertEqual(parse_overpass_response(b'{"elements":[]}'), {"elements": []})
-
-    def _fake(self, body):
-        res = mock.MagicMock()
-        res.read.return_value = body
-        res.__enter__.return_value = res
-        return mock.patch("build.osm.urllib.request.urlopen", return_value=res)
-
-    def test_fetch_does_not_write_invalid(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "o.json")
-            with self._fake(b"<html>"), self.assertRaises(ValueError):
-                fetch_overpass((1, 2, 3, 4), out)
-            self.assertEqual(os.listdir(d), [])
-
-    def test_fetch_writes_valid_atomically(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "o.json")
-            with self._fake(b'{"elements":[]}'):
-                fetch_overpass((1, 2, 3, 4), out)
-            self.assertEqual(os.listdir(d), ["o.json"])
-            with open(out, "rb") as f:
-                self.assertEqual(f.read(), b'{"elements":[]}')
 
 
 class GraphTest(unittest.TestCase):
@@ -318,13 +284,6 @@ class GraphTest(unittest.TestCase):
         i, _ = find_edge(g, osm, 5, 1)  # 2 区間の合計
         expected = haversine_m(coord(osm, 5), coord(osm, 6)) + haversine_m(coord(osm, 6), coord(osm, 1))
         self.assertAlmostEqual(g.edges[i].length_m, expected, delta=0.01)
-
-    def test_overpass_query(self):
-        q = overpass_query((35.28, 139.39, 35.45, 139.54))
-        self.assertEqual(
-            q,
-            '[out:json][timeout:180];(way["highway"](35.28,139.39,35.45,139.54);'
-            'relation["type"="restriction"](35.28,139.39,35.45,139.54););out body;>;out skel qt;')
 
 
 if __name__ == "__main__":

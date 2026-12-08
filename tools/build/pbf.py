@@ -5,9 +5,11 @@
   2 回目: その node の座標だけを持ち、highway の way と restriction を取り出す。
           bbox があれば、範囲の中に node を 1 つでも持つ way を丸ごと残す（境をまたぐ道は切らない）。
           restriction は、使う way がすべて残ったものだけ残す。
+          落とした数を stats に入れる（restrictions_dropped = 使う way が 1 本でも欠けたもの、
+          restrictions_dropped_at_border = そのうち、残った way も使っていたもの＝範囲の境で切れたもの）。
 2 回目は「node が way より先に並ぶ」ことを前提にする（Geofabrik の PBF はそう並んでいる）。
 
-地名（place_elements）は places.py の Overpass の問い合わせ（places_query）と同じものを取る。
+地名（place_elements）は藤沢版の Overpass の問い合わせ（out center tags と out geom）と同じものを取る。
 """
 import osmium
 
@@ -54,6 +56,7 @@ def read_pbf(path, bbox=None) -> dict:
     locs = osmium.index.create_map("sparse_mem_array")
     inside = osmium.index.IdSet()
     ways, rels, kept = [], [], set()
+    stats = {"restrictions_dropped": 0, "restrictions_dropped_at_border": 0}
     seen_way = False
     fp = (osmium.FileProcessor(path)
           .with_filter(_highway_filter())
@@ -77,8 +80,13 @@ def read_pbf(path, bbox=None) -> dict:
             kept.add(o.id)
         elif o.is_relation():
             members = _members(o)
-            if all(m["ref"] in kept for m in members if m["type"] == "way"):
+            inside_ways = [m["ref"] in kept for m in members if m["type"] == "way"]
+            if all(inside_ways):
                 rels.append({"type": "relation", "id": o.id, "tags": _tags(o), "members": members})
+            else:
+                stats["restrictions_dropped"] += 1
+                if any(inside_ways):
+                    stats["restrictions_dropped_at_border"] += 1
     # relation は way の後に並ぶので、ここで kept は出そろっている
 
     nodes, done = [], set()
@@ -92,7 +100,7 @@ def read_pbf(path, bbox=None) -> dict:
             except KeyError:
                 continue  # ファイルに無い node（build_graph は飛ばす）
             nodes.append({"type": "node", "id": r, "lat": loc.lat, "lon": loc.lon})
-    return {"osm3s": {"timestamp_osm_base": _timestamp(path)}, "elements": nodes + ways + rels}
+    return {"osm3s": {"timestamp_osm_base": _timestamp(path)}, "elements": nodes + ways + rels, "stats": stats}
 
 
 def _is_place(tags) -> bool:
@@ -113,7 +121,7 @@ def _center(points):
 
 
 def place_elements(path) -> dict:
-    """places.py の places_query と同じものを、Overpass の応答の形で返す。
+    """藤沢版の Overpass の地名の問い合わせと同じものを、Overpass の応答の形で返す。
 
     - place=neighbourhood/quarter/suburb で名前のある node・way・relation（`out center tags`:
       way と relation は外接矩形の中心を center に入れ、members は付けない）

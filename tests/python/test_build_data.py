@@ -1,97 +1,117 @@
 import io
 import json
 import os
-import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import build.build_data as build_data  # noqa: E402
-from build.build_data import write_outputs, unattached_exceeds  # noqa: E402
-from build.osm import Edge, Graph, FOOT, BIKE_FWD, CAR_FWD  # noqa: E402
+from build.build_data import unattached_exceeds  # noqa: E402
+from test_pbf import TINY, overpass_from_xml  # noqa: E402
+
+PLACES_FIXTURE = os.path.join(ROOT, "tests", "python", "fixtures", "overpass_places_small.json")
+BOX = (35.0, 139.0, 35.1, 139.1)
 
 
-class OutputsTest(unittest.TestCase):
-    def test_outputs_roundtrip(self):
-        g = Graph()
-        g.nodes = [(35.3, 139.4), (35.3, 139.401), (35.301, 139.401)]
-        mid = (35.3005, 139.4005)
-        g.edges = [
-            Edge(0, 1, [g.nodes[0], mid, g.nodes[1]], 100.5, FOOT | BIKE_FWD, 0),
-            Edge(1, 2, [g.nodes[1], g.nodes[2]], 111.2, CAR_FWD, 30.0),
-        ]
-        g.turn_bans = [(0, 1)]
-        accidents = [
-            {"lat": 35.3001, "lon": 139.4002, "yyyymm": 201905, "cats": 5, "severity": 1},
-            {"lat": 35.39, "lon": 139.5, "yyyymm": 202012, "cats": 2, "severity": 2},
-        ]
-        edge_acc = [[0], []]
-        meta = {"formatVersion": 1, "region": "fujisawa", "years": [2019, 2020]}
+def accident(i, lat, lon):
+    return {"id": 2019 * 10_000_000 + i, "lat": lat, "lon": lon, "yyyymm": 201901, "cats": 4, "severity": 2}
+
+
+ON_ROAD = [accident(1, 35.0500, 139.055), accident(2, 35.0501, 139.065)]
+OFF_ROAD = [accident(9, 35.09, 139.01)]
+
+
+class CliTest(unittest.TestCase):
+    def run_main(self, argv, accidents=ON_ROAD, **patches):
+        with open(PLACES_FIXTURE, encoding="utf-8") as f:
+            places = json.load(f)
+        out, err = io.StringIO(), io.StringIO()
+        ps = [
+            mock.patch.object(build_data, "AREAS", {"test": BOX}),
+            mock.patch.object(build_data, "read_pbf", lambda path, bbox=None: overpass_from_xml(TINY)),
+            mock.patch.object(build_data, "place_elements", lambda path: places),
+            mock.patch.object(build_data, "load_accidents", lambda raw, bbox, refresh: (list(accidents), [])),
+            mock.patch.object(build_data, "SNAP_MIN_COMPONENT", 2),
+        ] + [mock.patch.object(build_data, k, v) for k, v in patches.items()]
+        for p in ps:
+            p.start()
+        try:
+            with redirect_stdout(out), redirect_stderr(err):
+                code = build_data.main(argv)
+        finally:
+            for p in ps:
+                p.stop()
+        return code, out.getvalue(), err.getvalue()
+
+    def test_writes_index_meshes_and_places(self):
         with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "x")
-            write_outputs(g, accidents, edge_acc, out, meta)
-            gr = json.load(open(os.path.join(out, "graph.json")))
-            ac = json.load(open(os.path.join(out, "accidents.json")))
-            me = json.load(open(os.path.join(out, "meta.json")))
-            raw = open(os.path.join(out, "graph.json")).read()
-        self.assertNotIn(" ", raw)
-        self.assertEqual(gr["formatVersion"], 1)
-        e = gr["edges"]
-        self.assertEqual(len(e["geomStart"]), len(g.edges) + 1)
-        self.assertEqual(len(e["accStart"]), len(g.edges) + 1)
-        self.assertEqual(gr["nodes"], [35300000, 139400000, 35300000, 139401000, 35301000, 139401000])
-        self.assertTrue(all(isinstance(v, int) for v in gr["nodes"] + gr["geom"]))
-        self.assertEqual(e["geomStart"], [0, 6, 10])
-        self.assertEqual(gr["geom"][2:4], [35300500, 139400500])
-        self.assertEqual(e["from"], [0, 1])
-        self.assertEqual(e["to"], [1, 2])
-        self.assertEqual(e["len"], [100.5, 111.2])
-        self.assertEqual(e["flags"], [3, 8])
-        self.assertEqual(e["carKmh"], [0, 30])
-        self.assertEqual(e["acc"], [0])
-        self.assertEqual(e["accStart"], [0, 1, 1])
-        self.assertEqual(gr["turnBans"], [0, 1])
-        self.assertEqual(ac["formatVersion"], 1)
-        self.assertEqual(ac["items"][0], [35.3001, 139.4002, 201905, 5, 1])
-        self.assertEqual(len(ac["items"]), 2)
-        self.assertEqual(me["years"], [2019, 2020])
+            code, out, _ = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d])
+            self.assertEqual(code, 0, out)
+            with open(os.path.join(d, "index.json"), encoding="utf-8") as f:
+                index = json.load(f)
+            self.assertEqual(index["formatVersion"], 2)
+            self.assertRegex(index["dataVersion"], r"^\d{12}$")
+            self.assertEqual(index["years"], [2019, 2025])
+            self.assertEqual(index["snapMinComponent"], 2)
+            self.assertEqual(index["maxCarKmh"], 50)
+            self.assertEqual(len(index["sources"]), 2)
+            self.assertEqual(sorted(index["meshes"]), ["523940"])
+            path = os.path.join(d, index["dataVersion"], "m", "523940.json")
+            self.assertEqual(os.path.getsize(path), index["meshes"]["523940"])
+            with open(path, encoding="utf-8") as f:
+                mesh = json.load(f)
+            self.assertEqual(mesh["formatVersion"], 2)
+            self.assertEqual(sorted(mesh["accidents"]["id"]), [2019 * 10_000_000 + 1, 2019 * 10_000_000 + 2])
+            self.assertIn(2019 * 10_000_000 + 1, mesh["edges"]["acc"])
+            self.assertTrue(os.path.exists(os.path.join(d, "places.json")))
+        self.assertIn("境で落とした右左折禁止", out)
+
+    def test_file_too_big_stops(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d], MAX_FILE_BYTES=200)
+            self.assertEqual(code, 1)
+            self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+        self.assertIn("大きすぎ", err)
+
+    def test_too_many_files_stops(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d], MAX_FILES=2)
+            self.assertEqual(code, 1)
+            self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+        self.assertIn("ファイル数", err)
+
+    def test_unattached_over_ten_percent_stops(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d],
+                                         accidents=ON_ROAD + OFF_ROAD)
+            self.assertEqual(code, 1)
+            self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+        self.assertIn("1 割", err)
+
+    def test_edge_id_overflow_stops_cleanly(self):
+        def boom(osm):
+            raise ValueError("way 1 が 4096 区切りを超えました")
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d], build_graph=boom)
+            self.assertEqual(code, 1)
+        self.assertIn("4096", err)
+
+    def test_places_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out, _ = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d, "--places-only"])
+            self.assertEqual(code, 0)
+            self.assertEqual(sorted(os.listdir(d)), ["places.json"])
+        self.assertIn("places.json:", out)
 
     def test_unattached_threshold(self):
         self.assertFalse(unattached_exceeds(100, 10))
         self.assertTrue(unattached_exceeds(100, 11))
         self.assertFalse(unattached_exceeds(0, 0))
-
-
-class PlacesOnlyTest(unittest.TestCase):
-    def test_places_only_uses_cached_raw_and_writes_only_places(self):
-        fixture = os.path.join(ROOT, "tests", "python", "fixtures", "overpass_places_small.json")
-        with tempfile.TemporaryDirectory() as d:
-            raw, out = os.path.join(d, "raw"), os.path.join(d, "out")
-            os.makedirs(raw)
-            shutil.copy(fixture, os.path.join(raw, "overpass_places.json"))
-
-            def no_network(*a, **k):
-                raise AssertionError("network")
-            buf = io.StringIO()
-            with mock.patch.object(build_data, "RAW_DIR", raw), \
-                    mock.patch.object(build_data, "OUT_DIR", out), \
-                    mock.patch.object(build_data, "fetch_overpass", no_network), \
-                    mock.patch.object(build_data, "_download", no_network), \
-                    redirect_stdout(buf):
-                code = build_data.main(["--places-only"])
-            self.assertEqual(code, 0)
-            self.assertEqual(sorted(os.listdir(out)), ["places.json"])
-            with open(os.path.join(out, "places.json"), encoding="utf-8") as f:
-                places = json.load(f)
-        self.assertEqual(len(places["name"]), 7)
-        text = buf.getvalue()
-        self.assertIn("地名 7 件", text)
-        self.assertIn("places.json:", text)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,21 @@
-"""範囲・年などの自主基準（設計者の判断。公式の根拠なし）。"""
+"""範囲・年などの自主基準（設計者の判断。公式の根拠なし。公式の根拠がある値にはそう書く）。"""
 
-BBOX = (35.28, 139.39, 35.45, 139.54)  # 南, 西, 北, 東
+# 作る範囲（南, 西, 北, 東）。出すのは、この四角に掛かる区画（2 次メッシュ）だけ。
+# kanagawa は神奈川県の外形をおおまかに囲んだ四角（設計者の判断。東京・静岡・山梨の一部も入る）
+AREAS = {"kanagawa": (35.12, 138.91, 35.68, 139.80)}
+# 試し（神奈川県）だけの値: PBF は範囲をこの度数だけ四方に広げて読み、連結成分もその中で数える。
+# 設計（§10-1）は「入力の PBF 全体で数える」。関東全体を一度に読まないための、試しの間の代わり
+READ_MARGIN_DEG = 0.15
+# 道に寄せる先にする連結成分の最小の節点数（手段ごと、無向で数える）
+SNAP_MIN_COMPONENT = 5000
+
+# Cloudflare Pages の上限（https://developers.cloudflare.com/pages/platform/limits/ ）。
+# 1 ファイル 25 MiB 未満、1 サイト 20,000 ファイルまで。超えたら作る工程を止める
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_FILES = 20000
+
 YEARS = range(2019, 2026)
 NPA_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/honhyo_{y}.csv"
-
-OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 
 # 辺の番号 = way ID × この値 + way の中の区切りの順番。1 本の way がこれを超えて区切られたら止める。
 # 設計で決めた番号の形（2^53 未満に収まる）。変えると番号がすべて変わる

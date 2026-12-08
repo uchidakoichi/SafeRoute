@@ -47,8 +47,17 @@ def classify(type_a, type_b):
     return _category(type_a) | _category(type_b)
 
 
-def read_accidents(path, bbox, stats=None):
-    """stats を渡すと rows（データ行）・with_coords（座標あり）・kept（範囲内）の件数を数えて入れる。"""
+# 事故の番号 = 年 × ROWS_PER_YEAR + 本票のデータ行の番号（見出しを除いて 1 から。空行は数えない）。
+# 年はファイルの年（発生日時の年ではない。2019 年の本票には 2018 年 12 月の事故も入っている）。
+# 全国で一意。地方ごとに作っても変わらない。
+ROWS_PER_YEAR = 10_000_000
+
+
+def read_accidents(path, bbox, stats=None, year=None):
+    """stats を渡すと rows（データ行）・with_coords（座標あり）・kept（範囲内）の件数を数えて入れる。
+
+    year（本票のファイルの年）を渡すと、各事故に番号 id を付ける（ROWS_PER_YEAR を参照）。
+    """
     if stats is None:
         stats = {}
     stats.update(rows=0, with_coords=0, kept=0)
@@ -74,11 +83,16 @@ def read_accidents(path, bbox, stats=None):
             if not (south <= lat <= north and west <= lon <= east):
                 continue
             stats["kept"] += 1
-            out.append({
+            item = {
                 "lat": round(lat, 6),
                 "lon": round(lon, 6),
                 "yyyymm": int(row[idx[COL_YEAR]]) * 100 + int(row[idx[COL_MONTH]]),
                 "cats": classify(row[idx[COL_TYPE_A]], row[idx[COL_TYPE_B]]),
                 "severity": int(row[idx[COL_KIND]]),
-            })
+            }
+            if year is not None:
+                if stats["rows"] >= ROWS_PER_YEAR:
+                    raise ValueError("データ行が %d を超えました（事故の番号が足りません）" % ROWS_PER_YEAR)
+                item["id"] = year * ROWS_PER_YEAR + stats["rows"]
+            out.append(item)
     return out

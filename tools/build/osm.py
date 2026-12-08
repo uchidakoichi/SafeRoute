@@ -1,17 +1,12 @@
-"""Overpass 取得と、道路網（点・辺・通れる手段・右左折禁止）の組み立て。"""
-import json
+"""道路網（点・辺・通れる手段・右左折禁止）の組み立て。入力は Overpass の応答と同じ形の dict（pbf.read_pbf が作る）。"""
 import math
-import os
 import re
-import tempfile
-import urllib.parse
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
 from .config import (
-    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS, OVERPASS_URL,
+    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS,
 )
 
 # 辺の通れる手段。FWD は辺の a→b（way の node 順）の向き。
@@ -60,46 +55,6 @@ def haversine_m(p: Coord, q: Coord) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (p[0], p[1], q[0], q[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
-
-
-def overpass_query(bbox) -> str:
-    s, w, n, e = bbox
-    box = "%s,%s,%s,%s" % (s, w, n, e)
-    return ('[out:json][timeout:180];(way["highway"](%s);'
-            'relation["type"="restriction"](%s););out body;>;out skel qt;' % (box, box))
-
-
-def parse_overpass_response(body: bytes) -> dict:
-    """Overpass の応答を検めて dict を返す。JSON でない・elements が無い・remark にエラーがあれば ValueError。"""
-    try:
-        data = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as e:
-        raise ValueError("Overpass の応答が JSON ではありません: %s" % e)
-    if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
-        raise ValueError("Overpass の応答に elements の一覧がありません")
-    remark = str(data.get("remark", ""))
-    if "error" in remark.lower() or "runtime" in remark.lower():
-        raise ValueError("Overpass がエラーを返しました: %s" % remark)
-    return data
-
-
-def fetch_overpass(bbox, out_path: str, query: str = None) -> None:
-    """Overpass に問い合わせ、応答を検めてから out_path へ置き換えで書く。query の既定は道路網。"""
-    data = urllib.parse.urlencode({"data": query or overpass_query(bbox)}).encode("utf-8")
-    req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": "SafeRoute-build"})
-    with urllib.request.urlopen(req, timeout=300) as res:
-        body = res.read()
-    parse_overpass_response(body)
-    d = os.path.dirname(os.path.abspath(out_path))
-    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(body)
-        os.replace(tmp, out_path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
 
 
 def _oneway(tags: dict) -> int:

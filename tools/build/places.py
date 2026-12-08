@@ -1,14 +1,14 @@
 """地名検索のデータ（places.json）を作る。
 
-OSM の place（町丁目・大字・地区）と、名前の付いた信号交差点を Overpass から取り、
+OSM の place（町丁目・大字・地区）と、名前の付いた信号交差点を PBF から取り（pbf.place_elements）、
 市区町村の名前を付けて、端末の中で引ける列ごとの JSON にする。番地は入らない。
 
-市区町村の決め方: 同じ問い合わせで、範囲にかかる行政区域（boundary=administrative の
-admin_level 7＝市町村、8＝政令指定都市の区）の relation を `out geom` で取り、点が面の中に
+市区町村の決め方: 行政区域（boundary=administrative の admin_level 7＝市町村、
+8＝政令指定都市の区）の relation を、way の member に座標を付けた形で取り、点が面の中に
 あるかを Python で調べる（偶奇判定。member の way をつながずに、outer・inner の線分を
 すべて数える）。区の中の点は「横浜市戸塚区」のように市の名前を前に付ける。
 どの市区町村にも入らない点（海の上など）は落とす。
-way・relation の位置は Overpass の center（外接矩形の中心）を使う。
+way・relation の位置は center（外接矩形の中心）を使う。
 """
 import json
 import math
@@ -22,17 +22,6 @@ FORMAT_VERSION = 1
 KIND_ORDER = [PLACE_KINDS[k] for k in ("neighbourhood", "quarter", "suburb")] + [SIGNAL_KIND]
 SOURCE = "© OpenStreetMap contributors（ODbL）"
 _BAND = 0.01  # 線分を緯度の帯ごとに分けて持つ幅（度）。速さのためだけの値
-
-
-def places_query(bbox) -> str:
-    s, w, n, e = bbox
-    box = "(%s,%s,%s,%s)" % (s, w, n, e)
-    kinds = "|".join(PLACE_KINDS)
-    return ('[out:json][timeout:180];'
-            '(nwr["place"~"^(%s)$"]["name"]%s;node["highway"="traffic_signals"]["name"]%s;);'
-            'out center tags;'
-            'rel["boundary"="administrative"]["admin_level"~"^(7|8)$"]%s;'
-            'out geom;' % (kinds, box, box, box))
 
 
 class _Boundary:
@@ -148,7 +137,7 @@ def _merge(rows):
 
 
 def build_places(osm, bbox):
-    """Overpass の応答から places.json の中身と件数を作る。行政区域が 1 つも無ければ ValueError。"""
+    """place_elements の結果（Overpass の応答と同じ形）から places.json の中身と件数を作る。行政区域が 1 つも無ければ ValueError。"""
     bounds = load_boundaries(osm)
     if not bounds:
         raise ValueError("行政区域（admin_level 7・8）が応答にありません")
