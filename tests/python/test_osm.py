@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.osm import (  # noqa: E402
-    build_graph, mode_flags, haversine_m,
+    Edge, build_graph, mode_flags, haversine_m,
     FOOT, BIKE_FWD, BIKE_BWD, CAR_FWD, CAR_BWD,
 )
 
@@ -122,6 +122,22 @@ class ModeFlagsTest(unittest.TestCase):
 
 
 class GraphTest(unittest.TestCase):
+    def test_consume_frees_input_and_gives_same_graph(self):
+        want = build_graph(load())
+        osm = load()
+        got = build_graph(osm, consume=True)
+        self.assertEqual(osm["elements"], [])
+        self.assertEqual((got.nodes, got.node_ids, got.edges, got.turn_bans),
+                         (want.nodes, want.node_ids, want.edges, want.turn_bans))
+
+    def test_edge_is_slotted(self):
+        g = build_graph(load())
+        self.assertFalse(hasattr(g.edges[0], "__dict__"))
+        e = g.edges[0]
+        self.assertEqual(e, Edge(e.a, e.b, list(e.coords), e.length_m, e.flags, e.car_kmh, e.id))
+        self.assertNotEqual(e, Edge(e.a, e.b, list(e.coords), e.length_m, e.flags, e.car_kmh, e.id + 1))
+        self.assertEqual(Edge(0, 1, [], 1.0, 1, 0.0).id, -1)
+
     def test_tagless_duplicate_way_does_not_overwrite(self):
         osm = {"elements": [
             {"type": "node", "id": 1, "lat": 35.3, "lon": 139.4},

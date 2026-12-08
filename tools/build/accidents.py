@@ -19,6 +19,7 @@ COL_LON = "地点　経度（東経）"
 COL_YEAR = "発生日時　　年"
 COL_MONTH = "発生日時　　月"
 COL_KIND = "事故内容"
+COL_PREF = "都道府県コード"
 
 
 def dms_to_deg(value):
@@ -67,7 +68,7 @@ def read_accidents(path, bbox, stats=None, year=None):
         reader = csv.reader(f)
         header = next(reader)
         idx = {name.strip(): i for i, name in enumerate(header)}
-        need = [COL_TYPE_A, COL_TYPE_B, COL_LAT, COL_LON, COL_YEAR, COL_MONTH, COL_KIND]
+        need = [COL_TYPE_A, COL_TYPE_B, COL_LAT, COL_LON, COL_YEAR, COL_MONTH, COL_KIND, COL_PREF]
         for n in need:
             if n not in idx:
                 raise ValueError("見出しに列がありません: %r" % n)
@@ -89,6 +90,7 @@ def read_accidents(path, bbox, stats=None, year=None):
                 "yyyymm": int(row[idx[COL_YEAR]]) * 100 + int(row[idx[COL_MONTH]]),
                 "cats": classify(row[idx[COL_TYPE_A]], row[idx[COL_TYPE_B]]),
                 "severity": int(row[idx[COL_KIND]]),
+                "pref": row[idx[COL_PREF]].strip(),  # 警察の都道府県コード（神奈川 45 など。JIS とは違う）
             }
             if year is not None:
                 if stats["rows"] >= ROWS_PER_YEAR:

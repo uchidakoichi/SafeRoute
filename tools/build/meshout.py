@@ -1,27 +1,46 @@
-"""道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのファイル（formatVersion 2）に分けて書く。
+"""道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのバイナリ（formatVersion 2）に分けて書く。
+
+形式の正は docs/data-format-v2.md。encode_mesh と decode_mesh はその文書と同じにすること。
 
 決まり（設計 §6.1・§10）:
 - 節点の「家」の区画 = その座標が入る区画。
 - 辺は、両端の節点の家の区画の両方に入る。区画のファイルは、そこに入る辺の両端の節点（番号・座標）をすべて持つ。
-- 右左折禁止は、つなぎ目（via）の節点の家の区画に入れる。辺は番号で指す。
-- 事故の点は、地点が入る区画に入れる。辺との結び付きは事故の番号で持つ。
+- 右左折禁止は、つなぎ目（via）の節点の家の区画に入れる。辺は全国の番号で指す。
+- 区画の事故の表 = 地点がその区画に入る事故 ＋ その区画の辺が結び付く事故。辺からは表の中の位置で指す。
 - 寄せる先の印（snap）: 手段ごとに、無向で数えた連結成分の節点数が min_component 以上なら立てる。
 """
-import json
 import math
 import os
+import struct
+import sys
+from array import array
 from typing import Dict, List
 
 from .mesh import LAT2_SEC, LON2_SEC, mesh_code
 from .osm import BIKE_BWD, BIKE_FWD, CAR_BITS, FOOT, Graph
 
 FORMAT_VERSION = 2
+MAGIC = b"ANZM"
 
 # 節点の snap の印（手段ごとのビット）
 SNAP_FOOT = 1
 SNAP_BIKE = 2
 SNAP_CAR = 4
 _MODES = ((SNAP_FOOT, FOOT), (SNAP_BIKE, BIKE_FWD | BIKE_BWD), (SNAP_CAR, CAR_BITS))
+
+# 見出しの数（docs/data-format-v2.md の「見出し」と同じ順）
+_COUNTS = ("nNodes", "nEdges", "nGeomPoints", "nAcc", "nAccLinks", "nTurnBans", "accIndexBytes")
+# 区切り（section）の順と型。型は array の型コード。"acc" は accIndexBytes で H か I
+SECTIONS = (
+    ("nodeId", "d"), ("nodeLat", "i"), ("nodeLon", "i"), ("nodeSnap", "B"),
+    ("edgeId", "d"), ("edgeFrom", "I"), ("edgeTo", "I"), ("edgeLen", "I"), ("edgeFlags", "B"),
+    ("edgeCarKmh", "B"), ("edgeGeomCount", "H"), ("geom", "B"), ("edgeAccCount", "H"), ("edgeAcc", "acc"),
+    ("accId", "d"), ("accLat", "i"), ("accLon", "i"), ("accYyyymm", "I"), ("accCatsSev", "B"),
+    ("turnBans", "d"),
+)
+_HEAD = struct.Struct("<4sII" + "I" * len(_COUNTS) + "I")
+ALIGN = 8
+U16_MAX = 0xFFFF
 
 
 class LimitError(ValueError):
@@ -88,10 +107,18 @@ def _micro(v: float) -> int:
 
 
 def build_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, min_component: int):
-    """区画ごとの中身（dict）を作る。codes に入る区画のうち、辺か事故のあるものだけを返す。
+    """iter_meshes の結果を dict にまとめる。戻り値: ({code: 区画の dict}, stats)。"""
+    stats = {}
+    out = dict(iter_meshes(graph, accidents, edge_acc, codes, min_component, stats))
+    return out, stats
+
+
+def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, min_component: int,
+                stats: dict):
+    """区画ごとの中身（区画の中の位置で指し合う形の dict）を 1 つずつ返す。codes の区画のうち、辺か事故のあるものだけ。
 
     accidents の各要素は id（全国で一意の番号）を持つこと。edge_acc は attach の結果（accidents の添字）。
-    戻り値: ({code: 区画の dict}, stats)
+    (code, dict) を返す。dict の形は encode_mesh の入力。stats["maxCarKmh"] は最後まで回すと決まる。
     """
     for e in graph.edges:
         if e.id < 0:
@@ -114,39 +141,39 @@ def build_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]],
             if c in codes:
                 mesh_bans.setdefault(c, set()).add((ef.id, et.id))
 
-    mesh_acc: Dict[str, List[dict]] = {}
-    for a in accidents:
+    mesh_acc: Dict[str, List[int]] = {}
+    for ai, a in enumerate(accidents):
         c = mesh_code(a["lat"], a["lon"])
         if c in codes:
-            mesh_acc.setdefault(c, []).append(a)
+            mesh_acc.setdefault(c, []).append(ai)
 
-    max_car = 0.0
-    out = {}
+    stats["maxCarKmh"] = 0
     for c in sorted(set(mesh_edges) | set(mesh_acc)):
         eis = sorted(mesh_edges.get(c, []), key=lambda i: graph.edges[i].id)
         nis = sorted({x for i in eis for x in (graph.edges[i].a, graph.edges[i].b)}, key=lambda x: graph.node_ids[x])
-        cols = {k: [] for k in ("id", "from", "to", "len", "flags", "carKmh", "geomStart", "acc", "accStart")}
-        geom = []
+        local_node = {x: k for k, x in enumerate(nis)}
+        ais = set(mesh_acc.get(c, []))
+        for i in eis:
+            ais.update(edge_acc[i])
+        ais = sorted(ais, key=lambda ai: accidents[ai]["id"])
+        local_acc = {ai: k for k, ai in enumerate(ais)}
+        edges = {k: [] for k in ("id", "from", "to", "len", "flags", "carKmh", "geom", "acc")}
         for i in eis:
             e = graph.edges[i]
-            cols["id"].append(e.id)
-            cols["from"].append(graph.node_ids[e.a])
-            cols["to"].append(graph.node_ids[e.b])
-            cols["len"].append(round(e.length_m, 1))
-            cols["flags"].append(e.flags)
-            cols["carKmh"].append(round(e.car_kmh, 1))
-            if e.flags & CAR_BITS and e.car_kmh > max_car:
-                max_car = e.car_kmh
-            cols["geomStart"].append(len(geom))
-            for lat, lon in e.coords:
-                geom += [_micro(lat), _micro(lon)]
-            cols["accStart"].append(len(cols["acc"]))
-            cols["acc"] += sorted(accidents[ai]["id"] for ai in edge_acc[i])
-        cols["geomStart"].append(len(geom))
-        cols["accStart"].append(len(cols["acc"]))
-        accs = sorted(mesh_acc.get(c, []), key=lambda a: a["id"])
-        out[c] = {
-            "formatVersion": FORMAT_VERSION,
+            kmh = int(round(e.car_kmh))
+            if not 0 <= kmh <= 255:
+                raise ValueError("辺 %d の速さ %r km/h は 1 バイトに入りません" % (e.id, e.car_kmh))
+            edges["id"].append(e.id)
+            edges["from"].append(local_node[e.a])
+            edges["to"].append(local_node[e.b])
+            edges["len"].append(int(round(e.length_m * 10)))
+            edges["flags"].append(e.flags)
+            edges["carKmh"].append(kmh)
+            if e.flags & CAR_BITS and kmh > stats["maxCarKmh"]:
+                stats["maxCarKmh"] = kmh
+            edges["geom"].append([(_micro(lat), _micro(lon)) for lat, lon in e.coords[1:-1]])
+            edges["acc"].append(sorted(local_acc[ai] for ai in edge_acc[i]))
+        yield c, {
             "code": c,
             "nodes": {
                 "id": [graph.node_ids[x] for x in nis],
@@ -154,20 +181,166 @@ def build_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]],
                 "lon": [_micro(graph.nodes[x][1]) for x in nis],
                 "snap": [marks[x] for x in nis],
             },
-            "edges": cols,
-            "geom": geom,
-            "turnBans": [v for pair in sorted(mesh_bans.get(c, ())) for v in pair],
+            "edges": edges,
+            "turnBans": sorted(mesh_bans.get(c, ())),
             "accidents": {
-                "id": [a["id"] for a in accs],
-                "items": [[_micro(a["lat"]), _micro(a["lon"]), a["yyyymm"], a["cats"], a["severity"]] for a in accs],
+                "id": [accidents[ai]["id"] for ai in ais],
+                "lat": [_micro(accidents[ai]["lat"]) for ai in ais],
+                "lon": [_micro(accidents[ai]["lon"]) for ai in ais],
+                "yyyymm": [accidents[ai]["yyyymm"] for ai in ais],
+                "catsSev": [accidents[ai]["cats"] | (accidents[ai]["severity"] << 4) for ai in ais],
             },
         }
-    stats = {"maxCarKmh": round(max_car, 1)}
-    return out, stats
 
 
-def dumps(obj) -> bytes:
-    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+# --- 符号化 -------------------------------------------------------------------------------
+
+def _zigzag(n: int) -> int:
+    return (n << 1) if n >= 0 else ((-n << 1) - 1)
+
+
+def _unzigzag(z: int) -> int:
+    return (z >> 1) if not z & 1 else -((z + 1) >> 1)
+
+
+def _varint(buf: bytearray, v: int) -> None:
+    while v >= 0x80:
+        buf.append((v & 0x7F) | 0x80)
+        v >>= 7
+    buf.append(v)
+
+
+def _arr(code: str, values) -> array:
+    a = array(code, values)
+    if sys.byteorder != "little":
+        a.byteswap()
+    return a
+
+
+def _u16(values, what):
+    for v in values:
+        if v > U16_MAX:
+            raise ValueError("%s が %d を超えました（%d）" % (what, U16_MAX, v))
+    return values
+
+
+def encode_mesh(m: dict) -> bytes:
+    """区画の dict をバイナリにする（docs/data-format-v2.md）。"""
+    nodes, edges, acc = m["nodes"], m["edges"], m["accidents"]
+    geom = bytearray()
+    n_geom = 0
+    for i, pts in enumerate(edges["geom"]):
+        plat, plon = nodes["lat"][edges["from"][i]], nodes["lon"][edges["from"][i]]
+        for lat, lon in pts:
+            _varint(geom, _zigzag(lat - plat))
+            _varint(geom, _zigzag(lon - plon))
+            plat, plon = lat, lon
+        n_geom += len(pts)
+    acc_bytes = 2 if len(acc["id"]) <= U16_MAX + 1 else 4
+    links = [x for xs in edges["acc"] for x in xs]
+    counts = {
+        "nNodes": len(nodes["id"]), "nEdges": len(edges["id"]), "nGeomPoints": n_geom,
+        "nAcc": len(acc["id"]), "nAccLinks": len(links), "nTurnBans": len(m["turnBans"]),
+        "accIndexBytes": acc_bytes,
+    }
+    data = {
+        "nodeId": nodes["id"], "nodeLat": nodes["lat"], "nodeLon": nodes["lon"], "nodeSnap": nodes["snap"],
+        "edgeId": edges["id"], "edgeFrom": edges["from"], "edgeTo": edges["to"], "edgeLen": edges["len"],
+        "edgeFlags": edges["flags"], "edgeCarKmh": edges["carKmh"],
+        "edgeGeomCount": _u16([len(p) for p in edges["geom"]], "辺の中間点の数"),
+        "geom": geom,
+        "edgeAccCount": _u16([len(a) for a in edges["acc"]], "辺に結び付く事故の数"),
+        "edgeAcc": links,
+        "accId": acc["id"], "accLat": acc["lat"], "accLon": acc["lon"], "accYyyymm": acc["yyyymm"],
+        "accCatsSev": acc["catsSev"],
+        "turnBans": [x for pair in m["turnBans"] for x in pair],
+    }
+    blobs = []
+    for name, code in SECTIONS:
+        if name == "geom":
+            blobs.append(bytes(geom))
+            continue
+        if code == "acc":
+            code = "H" if acc_bytes == 2 else "I"
+        blobs.append(_arr(code, data[name]).tobytes())
+    head_len = _HEAD.size + 8 * len(SECTIONS)
+    offset = head_len
+    table = []
+    for b in blobs:
+        offset = (offset + ALIGN - 1) // ALIGN * ALIGN
+        table.append((offset, len(b)))
+        offset += len(b)
+    out = bytearray(offset)
+    _HEAD.pack_into(out, 0, MAGIC, FORMAT_VERSION, int(m["code"]),
+                    *[counts[k] for k in _COUNTS], len(SECTIONS))
+    for k, (off, ln) in enumerate(table):
+        struct.pack_into("<II", out, _HEAD.size + 8 * k, off, ln)
+        out[off:off + ln] = blobs[k]
+    return bytes(out)
+
+
+def decode_mesh(buf: bytes) -> dict:
+    """encode_mesh の逆（テストと、文書の確かめ用）。"""
+    head = _HEAD.unpack_from(buf, 0)
+    magic, version, code = head[0], head[1], head[2]
+    if magic != MAGIC or version != FORMAT_VERSION:
+        raise ValueError("区画のファイルではありません")
+    counts = dict(zip(_COUNTS, head[3:3 + len(_COUNTS)]))
+    n_sections = head[-1]
+    sec = {}
+    for k in range(n_sections):
+        off, ln = struct.unpack_from("<II", buf, _HEAD.size + 8 * k)
+        name, tc = SECTIONS[k]
+        raw = buf[off:off + ln]
+        if name == "geom":
+            sec[name] = raw
+            continue
+        if tc == "acc":
+            tc = "H" if counts["accIndexBytes"] == 2 else "I"
+        a = array(tc)
+        a.frombytes(raw)
+        if sys.byteorder != "little":
+            a.byteswap()
+        sec[name] = list(a)
+    ids = [int(x) for x in sec["nodeId"]]
+    geom, pos = [], 0
+    g = sec["geom"]
+
+    def read():
+        nonlocal pos
+        v = shift = 0
+        while True:
+            b = g[pos]
+            pos += 1
+            v |= (b & 0x7F) << shift
+            shift += 7
+            if b < 0x80:
+                return _unzigzag(v)
+
+    for i, cnt in enumerate(sec["edgeGeomCount"]):
+        plat, plon = sec["nodeLat"][sec["edgeFrom"][i]], sec["nodeLon"][sec["edgeFrom"][i]]
+        pts = []
+        for _ in range(cnt):
+            plat += read()
+            plon += read()
+            pts.append((plat, plon))
+        geom.append(pts)
+    accs, k = [], 0
+    for cnt in sec["edgeAccCount"]:
+        accs.append(sec["edgeAcc"][k:k + cnt])
+        k += cnt
+    tb = [int(x) for x in sec["turnBans"]]
+    return {
+        "code": "%06d" % code,
+        "nodes": {"id": ids, "lat": sec["nodeLat"], "lon": sec["nodeLon"], "snap": sec["nodeSnap"]},
+        "edges": {"id": [int(x) for x in sec["edgeId"]], "from": sec["edgeFrom"], "to": sec["edgeTo"],
+                  "len": sec["edgeLen"], "flags": sec["edgeFlags"], "carKmh": sec["edgeCarKmh"],
+                  "geom": geom, "acc": accs},
+        "turnBans": [(tb[i], tb[i + 1]) for i in range(0, len(tb), 2)],
+        "accidents": {"id": [int(x) for x in sec["accId"]], "lat": sec["accLat"], "lon": sec["accLon"],
+                      "yyyymm": sec["accYyyymm"], "catsSev": sec["accCatsSev"]},
+        "counts": counts,
+    }
 
 
 def _write(path: str, data: bytes) -> None:
@@ -183,9 +356,13 @@ def _write(path: str, data: bytes) -> None:
         raise
 
 
-def write_dataset(out_dir: str, index: dict, meshes: Dict[str, dict], extra: Dict[str, dict],
-                  max_file_bytes: int, max_files: int) -> dict:
-    """区画を <out>/<dataVersion>/m/<code>.json、extra を <out>/<name>、最後に <out>/index.json に書く。
+def mesh_path(data_version: str, code: str) -> str:
+    return os.path.join(data_version, "m", code + ".bin")
+
+
+def write_dataset(out_dir: str, index: dict, meshes: Dict[str, bytes], extra: Dict[str, bytes],
+                  max_file_bytes: int, max_files: int, dumps) -> dict:
+    """区画（符号化済み）を <out>/<dataVersion>/m/<code>.bin、extra を <out>/<name>、最後に <out>/index.json に書く。
 
     上限を超えるときは何も書かずに LimitError。書いた index（meshes = {code: バイト数}）を返す。
     """
@@ -193,14 +370,10 @@ def write_dataset(out_dir: str, index: dict, meshes: Dict[str, dict], extra: Dic
     if count > max_files:
         raise LimitError("ファイル数 %d が上限 %d を超えます" % (count, max_files))
     payloads = {}
-    sizes = {}
     for c in sorted(meshes):
-        data = dumps(meshes[c])
-        payloads[os.path.join(index["dataVersion"], "m", c + ".json")] = data
-        sizes[c] = len(data)
-    for name, obj in extra.items():
-        payloads[name] = dumps(obj)
-    index = dict(index, meshes=sizes)
+        payloads[mesh_path(index["dataVersion"], c)] = meshes[c]
+    payloads.update(extra)
+    index = dict(index, meshes={c: len(meshes[c]) for c in sorted(meshes)})
     payloads["index.json"] = dumps(index)
     for name, data in payloads.items():
         if len(data) >= max_file_bytes:

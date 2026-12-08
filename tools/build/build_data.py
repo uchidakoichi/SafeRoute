@@ -2,13 +2,16 @@
 
   uv run python -m tools.build.build_data --pbf data/raw/osm/kanto-latest.osm.pbf --area kanagawa
 
-出力（既定 public/data/。git に入れない）:
+入力の PBF は、使うものだけに絞った <名前>-filtered.osm.pbf を隣に作って読む（入力より新しければ使い回す）。
+
+出力（既定 build/data/。git に入れない。形式は docs/data-format-v2.md）:
   index.json                     版・出典・区画コードとファイルの大きさの一覧
-  <dataVersion>/m/<code>.json    区画ごとの節点・辺・形状・右左折禁止・事故
+  <dataVersion>/m/<code>.bin     区画ごとの節点・辺・形状・右左折禁止・事故（バイナリ）
   places.json                    地名（formatVersion 1）
 """
 import argparse
 import datetime
+import json
 import os
 import sys
 import urllib.request
@@ -16,21 +19,22 @@ import urllib.request
 from .accidents import read_accidents
 from .attach import attach
 from .config import (
-    AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, READ_MARGIN_DEG, SNAP_MIN_COMPONENT, YEARS,
+    AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
+    YEARS,
 )
 from .mesh import mesh_code
-from .meshout import FORMAT_VERSION, LimitError, build_meshes, dumps, meshes_in_bbox, write_dataset
+from .meshout import FORMAT_VERSION, LimitError, encode_mesh, iter_meshes, meshes_in_bbox, write_dataset
 from .osm import build_graph
 from .places import build_places, write_places
 
 try:
-    from .pbf import place_elements, read_pbf
+    from .pbf import ensure_filtered, place_elements, read_pbf
 except ImportError:  # osmium が無い環境（テストでは差し替える）
-    place_elements = read_pbf = None
+    ensure_filtered = place_elements = read_pbf = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RAW_DIR = os.path.join(ROOT, "data", "raw")
-OUT_DIR = os.path.join(ROOT, "public", "data")
+OUT_DIR = os.path.join(ROOT, "build", "data")
 DEFAULT_PBF = os.path.join(RAW_DIR, "osm", "kanto-latest.osm.pbf")
 SOURCES = [
     "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成",
@@ -72,6 +76,10 @@ def load_accidents(raw_dir, bbox, refresh):
     return accidents, per_year
 
 
+def dumps(obj) -> bytes:
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 def _places(pbf, area):
     places, st = build_places(place_elements(pbf), area)
     print("地名 %d 件（%s）/ 市区町村 %d / 行政区域 %d" % (
@@ -84,6 +92,24 @@ def _places(pbf, area):
 
 def _err(msg):
     print("エラー: " + msg, file=sys.stderr)
+
+
+def _report_unattached(accidents, attached, pref_codes):
+    """結び付かなかった事故を都道府県コードごとに出す。pref_codes があれば、その中だけの割合も出す。"""
+    by = {}
+    for ai, a in enumerate(accidents):
+        t = by.setdefault(a.get("pref", ""), [0, 0])
+        t[1] += 1
+        if ai not in attached:
+            t[0] += 1
+    for code in sorted(by, key=lambda c: (-by[c][0], c)):
+        un, tot = by[code]
+        print("結び付かなかった事故 都道府県コード %s: %d / %d 件" % (code, un, tot))
+    if pref_codes:
+        un = sum(by.get(c, [0, 0])[0] for c in pref_codes)
+        tot = sum(by.get(c, [0, 0])[1] for c in pref_codes)
+        print("都道府県コード %s の中だけ: %d / %d 件（%.1f%%）" % (
+            "・".join(pref_codes), un, tot, 100.0 * un / tot if tot else 0.0))
 
 
 def main(argv=None):
@@ -99,8 +125,13 @@ def main(argv=None):
         return 2
     area = AREAS[args.area]
 
+    print("絞り込み: %s" % args.pbf, flush=True)
+    pbf = ensure_filtered(args.pbf)
+    if pbf != args.pbf:
+        print("絞った PBF: %s（%d バイト）" % (pbf, os.path.getsize(pbf)), flush=True)
+
     if args.places_only:
-        places = _places(args.pbf, area)
+        places = _places(pbf, area)
         data = dumps(places)
         print("places.json: %d バイト（%.2f MiB）" % (len(data), len(data) / 1048576.0))
         if len(data) >= MAX_FILE_BYTES:
@@ -118,46 +149,55 @@ def main(argv=None):
     except ValueError as e:
         _err("本票 %s" % e)
         return 2
-    # 出す区画に入る事故だけを残す（範囲の外の区画の事故は、どの区画のファイルにも入らないため）
-    accidents = [a for a in accidents if mesh_code(a["lat"], a["lon"]) in codes]
 
-    print("読み込み: %s（範囲 %s を %.2f 度広げて読む）" % (args.pbf, area, m), flush=True)
-    osm = read_pbf(args.pbf, read_box)
+    print("読み込み: %s（範囲 %s を %.2f 度広げて読む）" % (pbf, area, m), flush=True)
+    osm = read_pbf(pbf, read_box)
     st = osm.get("stats", {})
     print("範囲の外の way を使うため落とした右左折禁止 %d 件（うち境で落とした右左折禁止 %d 件）" % (
         st.get("restrictions_dropped", 0), st.get("restrictions_dropped_at_border", 0)))
     try:
-        graph = build_graph(osm)
+        graph = build_graph(osm, consume=True)
     except ValueError as e:
         _err("道路網を組み立てられません: %s" % e)
         return 1
     osm_ts = (osm.get("osm3s") or {}).get("timestamp_osm_base", "")
     del osm
 
+    # 読んだ範囲の事故をすべて結び付ける（出す区画の辺が、範囲の外の区画の事故も数えるように）
     edge_acc = attach(graph, accidents, ATTACH_RADIUS_M)
-    try:
-        meshes, mstats = build_meshes(graph, accidents, edge_acc, codes, SNAP_MIN_COMPONENT)
-    except ValueError as e:
-        _err(str(e))
-        return 1
+    attached_all = {ai for x in edge_acc for ai in x}
+    inside = [ai for ai, a in enumerate(accidents) if mesh_code(a["lat"], a["lon"]) in codes]
+    in_acc = [accidents[ai] for ai in inside]
+    in_attached = {k for k, ai in enumerate(inside) if ai in attached_all}
     links = sum(len(x) for x in edge_acc)
-    attached = len({ai for x in edge_acc for ai in x})
 
     print("読んだ範囲: 辺 %d / 点 %d / 右左折禁止 %d" % (len(graph.edges), len(graph.nodes), len(graph.turn_bans)))
     print("skipped_restrictions:", graph.skipped_restrictions)
     print("restriction_notes:", graph.restriction_notes)
     for y, s in per_year:
         print("事故 %d年: 読んだ行 %d / 座標あり %d / 読んだ範囲内 %d" % (y, s["rows"], s["with_coords"], s["kept"]))
-    total = len(accidents)
-    un = total - attached
+    total = len(in_acc)
+    un = total - len(in_attached)
     pct = 100.0 * un / total if total else 0.0
-    print("事故 出す区画の中 %d / 結び付いた %d / 結び付かなかった %d（%.1f%%）" % (total, attached, un, pct))
-    print("事故と辺の結び付き %d 本（1 件あたり平均 %.2f 本）" % (links, links / attached if attached else 0.0))
+    print("事故 出す区画の中 %d / 結び付いた %d / 結び付かなかった %d（%.1f%%）" % (total, len(in_attached), un, pct))
+    print("事故と辺の結び付き（読んだ範囲全体） %d 本（1 件あたり平均 %.2f 本）" % (
+        links, links / len(attached_all) if attached_all else 0.0))
+    _report_unattached(in_acc, in_attached, PREF_CODES.get(args.area))
     if unattached_exceeds(total, un):
         _err("結び付かなかった事故が全体の 1 割を超えています（%.1f%%）" % pct)
         return 1
 
-    places = _places(args.pbf, area)
+    mstats = {}
+    meshes = {}
+    try:
+        for code, mesh in iter_meshes(graph, accidents, edge_acc, codes, SNAP_MIN_COMPONENT, mstats):
+            meshes[code] = encode_mesh(mesh)
+    except ValueError as e:
+        _err(str(e))
+        return 1
+    del graph, edge_acc
+
+    places = _places(pbf, area)
     now = datetime.datetime.now(datetime.timezone.utc)
     index = {
         "formatVersion": FORMAT_VERSION,
@@ -169,16 +209,16 @@ def main(argv=None):
         "snapMinComponent": SNAP_MIN_COMPONENT,
         "maxCarKmh": mstats["maxCarKmh"],
     }
+    sizes = sorted(((len(b), c) for c, b in meshes.items()), reverse=True)
+    print("区画 %d（範囲に掛かる区画 %d）/ 合計 %d バイト（%.1f MiB）/ 大きい順 %s" % (
+        len(sizes), len(codes), sum(x for x, _ in sizes), sum(x for x, _ in sizes) / 1048576.0,
+        "、".join("%s %d" % (c, x) for x, c in sizes[:3])))
     try:
-        index = write_dataset(args.out, index, meshes, {"places.json": places}, MAX_FILE_BYTES, MAX_FILES)
+        index = write_dataset(args.out, index, meshes, {"places.json": dumps(places)}, MAX_FILE_BYTES, MAX_FILES,
+                              dumps)
     except LimitError as e:
         _err(str(e))
         return 1
-    sizes = index["meshes"]
-    big = max(sizes, key=sizes.get) if sizes else None
-    print("区画 %d（範囲に掛かる区画 %d）/ 合計 %d バイト（%.1f MiB）/ 最大 %s %d バイト（%.2f MiB）" % (
-        len(sizes), len(codes), sum(sizes.values()), sum(sizes.values()) / 1048576.0,
-        big, sizes.get(big, 0), sizes.get(big, 0) / 1048576.0))
     print("出力: %s（版 %s）" % (args.out, index["dataVersion"]))
     return 0
 

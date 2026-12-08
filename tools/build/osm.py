@@ -26,16 +26,34 @@ _CONDITIONAL_KEYS = ("access:conditional", "vehicle:conditional",
 Coord = Tuple[float, float]
 
 
-@dataclass
 class Edge:
-    a: int
-    b: int
-    coords: List[Coord]
-    length_m: float
-    flags: int
-    car_kmh: float
-    # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + その way から切り出した順番（0, 1, 2…）
-    id: int = -1
+    """道の 1 区切り。数が多い（関東で数百万）ので __slots__ でメモリを減らす（dataclass は 3.9 では slots と既定値を両立できない）。"""
+    __slots__ = ("a", "b", "coords", "length_m", "flags", "car_kmh", "id")
+
+    def __init__(self, a: int, b: int, coords: List[Coord], length_m: float, flags: int, car_kmh: float,
+                 id: int = -1):
+        self.a = a
+        self.b = b
+        self.coords = coords
+        self.length_m = length_m
+        self.flags = flags
+        self.car_kmh = car_kmh
+        # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + その way から切り出した順番（0, 1, 2…）。-1 は未設定
+        self.id = id
+
+    def _key(self):
+        return tuple(getattr(self, k) for k in self.__slots__)
+
+    def __eq__(self, other):
+        return isinstance(other, Edge) and self._key() == other._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+    def __repr__(self):
+        return "Edge(%s)" % ", ".join("%s=%r" % (k, getattr(self, k)) for k in self.__slots__)
 
 
 @dataclass
@@ -141,8 +159,11 @@ def _car_kmh(tags: dict) -> float:
     return float(CAR_SPEED_KMH.get(tags.get("highway"), 0))
 
 
-def build_graph(osm: dict) -> Graph:
+def build_graph(osm: dict, consume: bool = False) -> Graph:
+    """consume=True なら osm["elements"] を空にし、読み終えた要素をすぐ手放す（メモリを減らすため）。"""
     elements = osm.get("elements", [])
+    if consume:
+        osm["elements"] = []
     pos = {}  # node id -> (lat, lon)
     ways = {}
     relations = []
@@ -156,6 +177,7 @@ def build_graph(osm: dict) -> Graph:
                 ways[el["id"]] = el
         elif t == "relation":
             relations.append(el)
+    elements = el = None  # consume のとき、ここで node の要素が手放される
 
     kept = []  # (way id, node ids, flags, car_kmh)
     for wid, w in ways.items():
@@ -167,6 +189,7 @@ def build_graph(osm: dict) -> Graph:
         if len(ids) < 2:
             continue
         kept.append((wid, ids, flags, _car_kmh(tags)))
+    ways = w = None  # way の要素（タグ）はもう使わない
 
     # 端点は 2 回数える。2 回以上出る点が道路網の点。
     uses = Counter()

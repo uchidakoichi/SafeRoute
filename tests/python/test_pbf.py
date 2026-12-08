@@ -185,5 +185,65 @@ class PlaceElementsTest(unittest.TestCase):
         self.assertEqual(stats["no_muni"], 0)
 
 
+def all_ids(path):
+    out = {"node": set(), "way": set(), "relation": set()}
+    for o in osmium.FileProcessor(path):
+        out["node" if o.is_node() else "way" if o.is_way() else "relation"].add(o.id)
+    return out
+
+
+@unittest.skipUnless(HAVE_OSMIUM, SKIP_MSG)
+class PrefilterTest(unittest.TestCase):
+    def setUp(self):
+        from build.pbf import ensure_filtered, filtered_path, place_elements, prefilter, read_pbf
+        self.ensure_filtered, self.filtered_path, self.prefilter = ensure_filtered, filtered_path, prefilter
+        self.place_elements, self.read_pbf = place_elements, read_pbf
+        self.tmp = tempfile.TemporaryDirectory()
+        self.src = os.path.join(self.tmp.name, "tiny.osm.pbf")
+        h = osmium.io.Header()
+        h.set("osmosis_replication_timestamp", "2026-12-07T21:21:35Z")
+        with osmium.SimpleWriter(self.src, header=h) as w:
+            for o in osmium.FileProcessor(TINY):
+                w.add(o)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_name(self):
+        self.assertEqual(self.filtered_path("/a/kanto-latest.osm.pbf"), "/a/kanto-latest-filtered.osm.pbf")
+
+    def test_keeps_only_what_is_needed(self):
+        dst = self.filtered_path(self.src)
+        self.prefilter(self.src, dst)
+        got = all_ids(dst)
+        self.assertEqual(got["way"], {100, 101, 102, 103, 105, 106, 107, 108})  # 104（建物）は落ちる
+        self.assertEqual(got["relation"], {200, 201, 202, 204, 205})  # 203（バス路線）は落ちる
+        self.assertNotIn(11, got["node"])  # 建物だけが使う点
+        self.assertNotIn(22, got["node"])  # 名前の無い信号
+        self.assertNotIn(23, got["node"])  # 対象外の place
+        self.assertIn(20, got["node"])
+        self.assertIn(21, got["node"])
+
+    def test_same_results_as_original(self):
+        dst = self.filtered_path(self.src)
+        self.prefilter(self.src, dst)
+        self.assertEqual(self.read_pbf(dst, bbox=BOX), self.read_pbf(self.src, bbox=BOX))
+        self.assertEqual(self.read_pbf(dst), self.read_pbf(self.src))
+        self.assertEqual(self.place_elements(dst), self.place_elements(self.src))
+        self.assertEqual(self.read_pbf(dst)["osm3s"]["timestamp_osm_base"], "2026-12-07T21:21:35Z")
+
+    def test_reuse_when_newer(self):
+        dst = self.ensure_filtered(self.src)
+        self.assertEqual(dst, self.filtered_path(self.src))
+        t = os.path.getmtime(dst)
+        os.utime(dst, (t + 100, t + 100))
+        self.assertEqual(self.ensure_filtered(self.src), dst)
+        self.assertEqual(os.path.getmtime(dst), t + 100)  # 作り直していない
+        os.utime(self.src, (t + 200, t + 200))
+        self.ensure_filtered(self.src)
+        self.assertLess(os.path.getmtime(dst), t + 100)  # 入力の方が新しいので作り直した
+        self.assertEqual([f for f in os.listdir(self.tmp.name) if f.endswith(".tmp") or "part" in f], [])
+
+
 if __name__ == "__main__":
     unittest.main()

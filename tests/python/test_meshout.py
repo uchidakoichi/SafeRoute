@@ -1,4 +1,5 @@
 import os
+import struct
 import sys
 import unittest
 
@@ -7,7 +8,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.mesh import mesh_code  # noqa: E402
 from build.meshout import (  # noqa: E402
-    SNAP_BIKE, SNAP_CAR, SNAP_FOOT, build_meshes, meshes_in_bbox, snap_marks,
+    SECTIONS, SNAP_BIKE, SNAP_CAR, SNAP_FOOT, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_marks,
 )
 from build.osm import BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
 
@@ -91,42 +92,44 @@ class BuildMeshesTest(unittest.TestCase):
         self.assertEqual(sorted(meshes), [A, B])
         self.assertEqual(meshes[A]["edges"]["id"], [100 * 4096, 101 * 4096 + 3, 102 * 4096])
         self.assertEqual(meshes[B]["edges"]["id"], [101 * 4096 + 3, 102 * 4096])
-        # 区画のファイルは、そこに入る辺の両端の節点をすべて持つ
+        # 区画のファイルは、そこに入る辺の両端の節点をすべて持つ。辺は区画の中の位置で節点を指す
         self.assertEqual(meshes[B]["nodes"]["id"], [12, 13, 14])
         self.assertEqual(meshes[B]["nodes"]["lat"], [35060000, 35100000, 35083333])
-        self.assertEqual(meshes[B]["edges"]["from"], [12, 12])
-        self.assertEqual(meshes[B]["edges"]["to"], [13, 14])
+        self.assertEqual(meshes[B]["edges"]["from"], [0, 0])
+        self.assertEqual(meshes[B]["edges"]["to"], [1, 2])
 
     def test_mesh_shape(self):
         meshes, stats = self.build()
         a = meshes[A]
-        self.assertEqual(a["formatVersion"], 2)
         self.assertEqual(a["code"], A)
         self.assertEqual(a["nodes"]["id"], [11, 12, 13, 14])
         self.assertEqual(a["nodes"]["lon"][:2], [139050000, 139060000])
         self.assertEqual(a["nodes"]["snap"], [SNAP_FOOT | SNAP_CAR, SNAP_FOOT | SNAP_CAR, SNAP_FOOT,
                                               SNAP_FOOT | SNAP_CAR])
         e = a["edges"]
-        self.assertEqual(e["len"], [1500.0, 4500.0, 10.0])
+        self.assertEqual(e["from"], [0, 1, 1])
+        self.assertEqual(e["to"], [1, 2, 3])
+        self.assertEqual(e["len"], [15000, 45000, 100])  # デシメートル
         self.assertEqual(e["flags"], [FOOT | CAR_FWD, FOOT, FOOT | CAR_FWD | CAR_BWD])
-        self.assertEqual(e["carKmh"], [40.0, 0.0, 60.0])
-        self.assertEqual(e["geomStart"], [0, 6, 10, 14])
-        self.assertEqual(a["geom"][2:4], [35055000, 139055000])
-        self.assertEqual(e["acc"], [2019 * 10_000_000 + 5, 2020 * 10_000_000 + 1])
-        self.assertEqual(e["accStart"], [0, 1, 2, 2])
-        self.assertTrue(all(isinstance(v, int) for v in a["geom"] + a["nodes"]["lat"]))
-        self.assertEqual(stats["maxCarKmh"], 60.0)
+        self.assertEqual(e["carKmh"], [40, 0, 60])
+        self.assertEqual(e["geom"], [[(35055000, 139055000)], [], []])  # 中間点だけ
+        self.assertEqual(e["acc"], [[0], [1], []])
+        self.assertEqual(stats["maxCarKmh"], 60)
 
-    def test_accidents_in_mesh_of_point(self):
+    def test_accident_table(self):
         meshes, _ = self.build()
+        # A: 地点が A の事故 ＋ A の辺が結び付く事故（地点は B）
         self.assertEqual(meshes[A]["accidents"], {
-            "id": [2019 * 10_000_000 + 5], "items": [[35050100, 139050100, 201905, 5, 1]]})
+            "id": [2019 * 10_000_000 + 5, 2020 * 10_000_000 + 1],
+            "lat": [35050100, 35100100], "lon": [139050100, 139050100],
+            "yyyymm": [201905, 202001], "catsSev": [5 | 1 << 4, 2 | 2 << 4]})
         self.assertEqual(meshes[B]["accidents"]["id"], [2020 * 10_000_000 + 1])
+        self.assertEqual(meshes[B]["edges"]["acc"], [[0], []])
 
     def test_turn_ban_in_via_home_mesh(self):
         meshes, _ = self.build()
         # via は節点 12（家は A）
-        self.assertEqual(meshes[A]["turnBans"], [100 * 4096, 101 * 4096 + 3, 100 * 4096, 102 * 4096])
+        self.assertEqual(meshes[A]["turnBans"], [(100 * 4096, 101 * 4096 + 3), (100 * 4096, 102 * 4096)])
         self.assertEqual(meshes[B]["turnBans"], [])
 
     def test_only_requested_meshes(self):
@@ -145,6 +148,69 @@ class BuildMeshesTest(unittest.TestCase):
         self.g.edges[2].id = -1
         with self.assertRaises(ValueError):
             self.build()
+
+
+def tiny_mesh(n_acc=1, links=None, geom=None):
+    return {
+        "code": A,
+        "nodes": {"id": [5, 2 ** 40 + 7], "lat": [35050000, 35060000], "lon": [139050000, -1], "snap": [7, 0]},
+        "edges": {"id": [(2 ** 38) * 4096 + 4095], "from": [0], "to": [1], "len": [4294967295], "flags": [31],
+                  "carKmh": [255], "geom": [geom if geom is not None else []],
+                  "acc": [links if links is not None else [0]]},
+        "turnBans": [(1, 2 ** 50)],
+        "accidents": {"id": list(range(2025 * 10_000_000, 2025 * 10_000_000 + n_acc)), "lat": [35050001] * n_acc,
+                      "lon": [139050001] * n_acc, "yyyymm": [202512] * n_acc, "catsSev": [7 | 2 << 4] * n_acc},
+    }
+
+
+class EncodeTest(unittest.TestCase):
+    def roundtrip(self, m):
+        got = decode_mesh(encode_mesh(m))
+        counts = got.pop("counts")
+        self.assertEqual(got, m)
+        return counts
+
+    def test_roundtrip_real_meshes(self):
+        t = BuildMeshesTest("test_mesh_shape")
+        t.setUp()
+        meshes, _ = t.build()
+        for m in meshes.values():
+            self.roundtrip(m)
+
+    def test_header_and_alignment(self):
+        buf = encode_mesh(tiny_mesh())
+        self.assertEqual(buf[:4], b"ANZM")
+        self.assertEqual(struct.unpack_from("<II", buf, 4), (2, 523940))
+        counts = struct.unpack_from("<7I", buf, 12)
+        self.assertEqual(counts, (2, 1, 0, 1, 1, 1, 2))
+        n = struct.unpack_from("<I", buf, 40)[0]
+        self.assertEqual(n, len(SECTIONS))
+        end = 44 + 8 * n
+        for k in range(n):
+            off, ln = struct.unpack_from("<II", buf, 44 + 8 * k)
+            self.assertEqual(off % 8, 0)
+            self.assertGreaterEqual(off, end)
+            end = off + ln
+        self.assertEqual(len(buf), end)
+
+    def test_geom_deltas_and_extremes(self):
+        geom = [(35050000 + 1, 139050000 - 1), (35050000 - 2000000, 139050000 + 3000000), (-90000000, 180000000)]
+        counts = self.roundtrip(tiny_mesh(geom=geom))
+        self.assertEqual(counts["nGeomPoints"], 3)
+
+    def test_geom_is_varint_zigzag(self):
+        m = tiny_mesh(geom=[(35050000 - 1, 139050000 + 64)])  # -1 → 1、+64 → 128 → 0x80 0x01
+        buf = encode_mesh(m)
+        off, ln = struct.unpack_from("<II", buf, 44 + 8 * [s[0] for s in SECTIONS].index("geom"))
+        self.assertEqual(buf[off:off + ln], bytes([0x01, 0x80, 0x01]))
+
+    def test_wide_accident_index(self):
+        counts = self.roundtrip(tiny_mesh(n_acc=70000, links=[0, 69999]))
+        self.assertEqual(counts["accIndexBytes"], 4)
+
+    def test_too_many_links_on_one_edge_stops(self):
+        with self.assertRaises(ValueError):
+            encode_mesh(tiny_mesh(links=[0] * 65536))
 
 
 if __name__ == "__main__":

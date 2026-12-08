@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## コマンド
 
 ```
-python3 -m tools.build.build_data [--refresh] [--places-only]   # public/data/fujisawa/*.json を作り直す（--refresh は元データを取り直す、--places-only は places.json だけ）
+uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DIR] [--refresh] [--places-only]
+                                                 # 区画データ（formatVersion 2）を build/data/ に作る（既定の PBF は data/raw/osm/kanto-latest.osm.pbf。--refresh は本票 CSV を取り直す、--places-only は places.json だけ）
 npm test                                         # node --test tests/js/*.test.mjs（ディレクトリ指定は不可）
 uv run python -m unittest discover -s tests/python   # Python のテスト（pyproject.toml の osmium を入れて動かす）
 python3 -m unittest discover -s tests/python     # osmium なしで動かす（PBF のテストは飛ばす）
@@ -19,7 +20,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 
 ## データの流れ
 
-警察庁の本票 CSV（2019〜2025）と Overpass の OSM 道路 → `tools/build`（`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`build_data.py` 入口）→ `public/data/fujisawa/{meta,graph,accidents}.json`。地名検索は `places.py` が Overpass の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js` が読み込んで検証 → `router.js`（DOM に触れない純粋関数。辺の状態で探すダイクストラ、右左折禁止を反映）→ `map.js`（Leaflet の描画）と `app.js`（画面の組み立て）。
+警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`build_data.py` 入口）→ `build/data/`（git に入れない）の `index.json` と `<dataVersion>/m/<区画コード>.bin`（形式は `docs/data-format-v2.md` が正）。地名検索は `places.py` が PBF の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js` が読み込んで検証 → `router.js`（DOM に触れない純粋関数。辺の状態で探すダイクストラ、右左折禁止を反映）→ `map.js`（Leaflet の描画）と `app.js`（画面の組み立て）。
 
 ## 守ること
 

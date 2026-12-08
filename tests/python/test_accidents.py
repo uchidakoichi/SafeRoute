@@ -40,6 +40,7 @@ class TestAccidents(unittest.TestCase):
         self.assertEqual(rows[0]["yyyymm"], 202501)
         self.assertEqual(rows[0]["cats"], BIKE | VEHICLE)
         self.assertAlmostEqual(rows[0]["lat"], 35.35, places=6)
+        self.assertRegex(rows[0]["pref"], r"^\d{2}$")
 
     def test_read_2019_layout(self):
         rows = read_accidents(FIXTURE_2019, BBOX)
