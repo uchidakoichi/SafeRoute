@@ -12,7 +12,7 @@
 python3 tools/devserver.py        # 標準ライブラリだけ。--port で変えられる
 ```
 
-http://localhost:8765/ を開きます。`public/` を `/` で、`build/data/`（データの作り直しの出力）を `/data/` で配ります。公開先ではデータは別の Cloudflare Pages（`https://anzennavi-data.pages.dev/`、まだ出していません）から読みます。どちらを読むかは `public/js/config.js` の `DATA_BASE`（localhost のときだけ `/data/`）。データ側に置く `_headers` は `tools/data-site/_headers`。
+http://localhost:8765/ を開きます。`public/` を `/` で、作業の場所の `data/`（データの作り直しの出力。既定 `/Volumes/4TB/SafeRoute/data/`）を `/data/` で配ります。区画ファイル（`.bin.gz`）は gzip のまま `application/octet-stream` で返し、ブラウザの中で戻します。公開先ではデータは別の Cloudflare Pages（`https://anzennavi-data.pages.dev/`、まだ出していません）から読みます。どちらを読むかは `public/js/config.js` の `DATA_BASE`（localhost のときだけ `/data/`）。データ側に置く `_headers` は `tools/data-site/_headers`。
 
 ## テスト
 
@@ -27,22 +27,31 @@ python3 -m unittest discover -s tests/python         # osmium なし（PBF の�
 Python 3.9 の標準ライブラリと、PBF を読むための **pyosmium**（PyPI `osmium` 4.3.2、`pyproject.toml`）で動きます。`uv` が `pyproject.toml` から入れます。
 
 ```
-uv run python -m tools.build.build_data                                   # 既定: --pbf data/raw/osm/kanto-latest.osm.pbf --area kanagawa --out build/data
+tools/fetch_osm.sh kanto                                                  # PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合）
+uv run python -m tools.build.build_data                                   # 既定: --pbf <作業の場所>/raw/osm/kanto-latest.osm.pbf --area kanagawa --out <作業の場所>/data
 uv run python -m tools.build.build_data --pbf PATH --area kanagawa --out DIR
 uv run python -m tools.build.build_data --refresh                         # 本票 CSV を取り直して作る
 uv run python -m tools.build.build_data --places-only                     # 地名検索の places.json だけ作り直す
+uv run python -m tools.build.build_data --regions 5339,5239 --out DIR     # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる
+uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF に node がある 1 次区画をすべて作る
 ```
 
-- 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年。`data/raw/` に無ければ取得）と、Geofabrik の PBF（`https://download.geofabrik.de/asia/japan/kanto/kanto-latest.osm.pbf` などを手で `data/raw/osm/` に置く）。`data/raw/` は .gitignore 済み。
+- 地域ごとの工程（設計 §11-4）: 地域（標準地域メッシュの 1 次区画、緯度 40 分 × 経度 1 度）ごとに、範囲を四方に広げて（`--margin`、既定は自主基準の表の値）読み、`<作業の場所>/stage/<地域>/` に区画ファイル（成分の番号は空）と辺の一覧を書きます。地域ごとに子プロセスで動かし、時間と最大 RSS を表示します。そのあと全地域の辺から手段ごとの連結成分を数え、区画ファイルに番号を入れて gzip し、`index.json` を書きます。`--stage-only` は地域ごとの工程だけ、`--finish-only` は全体の工程だけ（途中のファイルを使う）。
+- 境の確かめ: 2 つの地域の区画に入る辺（境をまたぐ辺）は、両側の地域で番号・両端の節点・長さ・通れる手段・速さ・結び付く事故が同じかを突き合わせます。両端の家の地域を両方とも作っているのに片側の境の辺に無いもの（その地域では区切りが違い、同じ番号が地域の中の辺になっているなど）も食い違いとします。1 本でも違えば例を出して終了コード 1 で止まります（区画ファイルも `index.json` も書きません）。広げ幅が足りず、片側で交差点が見えないと起きます。
+- `--area` も同じ工程を 1 つの地域（`stage/area-<名前>/`）として通ります。`places.json` を作るのは `--area` のときだけです。
+
+- 作業の場所: 元データ・絞った PBF・出力は、リポジトリの外の **作業の場所**（既定 `/Volumes/4TB/SafeRoute/`。環境変数 `SAFEROUTE_WORK` で変える）に置きます。作業の場所が無い（外付けの SSD がつながっていないなど）ときは、作る工程・`tools/devserver.py`・`tools/fetch_osm.sh`・`tools/deploy-data.sh` は分かる文を出して止まります。
+- 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年。`<作業の場所>/raw/npa/` に無ければ取得）と、Geofabrik の PBF（`https://download.geofabrik.de/asia/japan/kanto/kanto-latest.osm.pbf` など。`tools/fetch_osm.sh` で `<作業の場所>/raw/osm/` に取る）。
 - 入力の PBF は、使うもの（highway の way・右左折禁止・地名・行政区域と、それらが使う way と node）だけを残した `<名前>-filtered.osm.pbf` を同じ場所に作ってから読みます（メモリを減らすため）。入力より新しければ使い回します。
-- 出力（`formatVersion` 2、既定 `build/data/`。git に入れません。`public/` の外なので、アプリを出すときに一緒に送られません）。**形式の正は [docs/data-format-v2.md](docs/data-format-v2.md)**:
-  - `index.json` … 版（`dataVersion`）・出典・区画コードとファイルの大きさの一覧など。
-  - `<dataVersion>/m/<区画コード>.bin` … 区画（標準地域メッシュの 2 次区画）ごとの節点・辺・形状・右左折禁止・事故の表（リトルエンディアンのバイナリ）。
+- 出力（`formatVersion` 2、既定 `<作業の場所>/data/`。リポジトリの外なので、アプリを出すときに一緒に送られません）。**形式の正は [docs/data-format-v2.md](docs/data-format-v2.md)**:
+  - `index.json` … 版（`dataVersion`）・出典・区画コードとファイルの大きさ（圧縮後）の一覧など。
+  - `<dataVersion>/m/<区画コード>.bin.gz` … 区画（標準地域メッシュの 2 次区画）ごとの節点・辺・形状・右左折禁止・事故の表（リトルエンディアンのバイナリを gzip したもの）。
+  - 辺の番号 = way ID × 4096 ＋ 区切りの最初の節点の、way の中での位置。読む範囲によらず同じ番号になります。
   - 辺は両端の節点の「家」の区画（ファイルに書く µ度の座標が入る区画）の両方に入ります。右左折禁止はつなぎ目の節点の家の区画に入ります。事故の表には、地点がその区画に入る事故と、その区画の辺が結び付く事故が入ります。
   - 事故の番号 = 本票の年 × 10,000,000 ＋ その年の本票のデータ行の番号（1 から）。全国で一意です。
   - `places.json` … 地名（`formatVersion` 1、下の節）。
-- 次のときは、何も書かずに終了コード 1 で止まります: 1 ファイルが 25 MiB 以上・ファイル数が 20,000 を超える（[Cloudflare Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）、結び付かない事故が出す区画の事故の 1 割を超える、1 本の way が 4096 区切りを超える（辺の番号が足りない）。
-- 試し（神奈川県）の注意: PBF は作る範囲を四方に 0.15 度広げて読み、道に寄せる先の連結成分もその中で数えます（設計は「PBF 全体で数える」。自主基準の表）。範囲の境で、使う way の一部が読んだ範囲の外にある右左折禁止は落ち、その件数を表示します。結び付かない事故は都道府県コードごとにも表示します。
+- 次のときは、何も書かずに終了コード 1 で止まります: 1 ファイルが 25 MiB 以上（区画は圧縮後の大きさ）・ファイル数が 20,000 を超える（[Cloudflare Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）、結び付かない事故が出す区画の事故の 1 割を超える、区切りの最初の節点の way の中での位置が 4096 以上（辺の番号が足りない。OSM の way は節点 2,000 個まで）。作業の場所が無いときは終了コード 2 で止まります。
+- 試し（神奈川県、`--area`）の注意: PBF は作る範囲を四方に広げて読みます（自主基準の表）。道に寄せる先の連結成分は、出す区画に入る辺だけで数えます。範囲の境で、使う way の一部が読んだ範囲の外にある右左折禁止は落ち、その件数を表示します。結び付かない事故は都道府県コードごとにも表示します。
 
 - 神奈川県の試し（2026-12-08、`kanto-latest.osm.pbf` 530 MB → 絞った PBF 149,607,045 バイト、この Mac。`/usr/bin/time -l .venv/bin/python -m tools.build.build_data --area kanagawa`）:
   - 時間 315.86 秒（版 20261208053352、絞った PBF を使い回したとき。絞り込みは初回だけ別に約 1〜2 分）。最大 RSS 3.38 GB。
@@ -50,6 +59,8 @@ uv run python -m tools.build.build_data --places-only                     # 地�
   - 読んだ範囲: 辺 2,277,620 本、点 1,653,535 個、右左折禁止 4,026 件。範囲の外の way を使うため落とした右左折禁止 1,994 件（うち境で切れたもの 6 件）。
   - 事故: 出す区画の中 330,238 件、結び付かなかった 16,415 件（5.0%）。都道府県コードごとの結び付かなかった件数: 静岡 49 が 12,482 / 12,680、神奈川 45 が 2,219 / 150,606、山梨 47 が 998 / 1,048、東京 30 が 693 / 165,251、千葉 44 が 23 / 653。結び付かないものの大半は、関東の PBF に道が入っていない静岡・山梨の事故。**神奈川 45 の中だけでは 1.5%**。
   - 地名 14,662 件（町丁目 7,119・大字 751・地区 30・交差点 6,762）、市区町村 85。車の最高速度 100 km/h。
+- 圧縮・辺の番号の付け直しのあとの作り直し（2026-12-08、版 20261208080930、作業の場所 `/Volumes/4TB/SafeRoute/`、絞った PBF を使い回し）: 時間 343.5 秒、最大 RSS 3.20 GB。区画 60、合計（**圧縮後**）36,243,436 バイト（圧縮前 89,554,296 バイトの 40.5%）。大きい順に `533946` 3,227,858、`533945` 2,819,936、`533935` 2,403,265 バイト。40 km を超える経路（橋本→小田原・橋本→横須賀・秦野→川崎・横浜→小田原・三崎口→橋本・川崎→小田原、車・自転車・歩き）はすべて探せた。いちばん多い読みは橋本→横須賀の車で 35.70 MB（圧縮後、圧縮前 88.38 MB。上限 48 MB の内）。測り方は `node tools/measure/pilot.mjs`。
+- 地域ごとの工程の試し（2026-12-08、`--regions 5239,5339`、神奈川県を分ける 2 地域。絞った PBF を使い回し、地域ごとに子プロセス）: 広げ幅 0.15 度で、5239 は 115.4 秒・最大 RSS 1.53 GB（読んだ範囲の辺 655,997、区画 38）、5339 は 386.2 秒・3.67 GB（辺 3,439,761、区画 63）、全体の工程は 52.5 秒・0.17 GB（節点 2,103,065、辺 2,890,346）、全部で 556.5 秒。境の辺 2,473 本のうち両側にある 796 本で食い違い 0。区画 101、合計（圧縮後）58,715,810 バイト。区画をまたいで同じ節点の成分の番号はすべて同じ。広げ幅 0.05 度では 5239 が 91.9 秒・1.00 GB、5339 が 329.3 秒・3.56 GB で、区画ファイルは 0.15 度と同じ。
 - 1 回目（JSON の区画・絞り込みなし）は、区画 `533946` が 28,531,012 バイトで 25 MiB を超えて止まった（時間 590 秒、最大 RSS 3.4 GB、`top` で見たメモリ約 6.7 GB）。
 
 ### 地名検索のデータ（places.json）
@@ -82,13 +93,17 @@ uv run python -m tools.build.build_data --places-only                     # 地�
 | 名前 | 値 | 理由 | 置き場所 |
 | --- | --- | --- | --- |
 | 作る範囲（南・西・北・東） | kanagawa: 35.12, 138.91, 35.68, 139.80 | 神奈川県の外形をおおまかに囲んだ四角（東京・静岡・山梨の一部も入る）。出すのは、この四角に掛かる区画（2 次メッシュ）だけ | `tools/build/config.py` `AREAS` |
-| PBF を読む範囲の広げ幅（**試しの間だけ**） | 0.15 度（四方） | 設計（§10-1）は「連結成分は入力の PBF 全体で数える」。神奈川県の試しでは関東全体を一度に読まず、作る範囲をこれだけ広げて読み、連結成分もその中で数える（区画 1 つより広く、境の道が切れないようにした）。全国分では使わない | `tools/build/config.py` `READ_MARGIN_DEG` |
-| 長い経路の上限 | 直線 40 km までは必ず探す。40 km を超え 112 km までは、読む区画の大きさ（`index.json` の値の合計、圧縮前）が 16.7 MB（16,700,000 バイト）以内なら探す。112 km を超えると探さない | 一度に読む量を抑えるため。KansuiNavi の NK-10 に合わせた。神奈川県の試しでは、区画 1 つが 3〜8 MB のため、40 km を超える経路はほとんど「遠すぎる」になる | `public/js/config.js` `LONG_ROUTE` |
-| 読む量の上限（距離によらない） | 128,000,000 バイト（`index.json` の値の合計、圧縮前）。超えたら「遠すぎる」。事故を避けるルートを探す途中で超えたときは、最短だけを出す | 40 km 以内でも、つながらない 2 点などで区画を読み続けないため。神奈川県の試しで 40 km 以内のいちばん多い読み（川崎→平塚の車、83.8 MB）を通す大きさにした | `public/js/config.js` `LONG_ROUTE.hardMaxBytes` |
+| PBF を読む範囲の広げ幅 | 0.05 度（四方。`--margin` で変えられる） | 地域（1 次区画。`--area` では作る範囲）の外にある交差点が見えないと、境の辺の区切りが片側だけ変わる（境の辺の突き合わせで止まる）。2026-12-08 に 5239・5339 の 2 地域（関東の PBF）で測った: 0 度は食い違い 792 本（うち片側に無いもの 540 本）で止まる、0.02 度は食い違い 0 だが作らない地域との境の区画が 1 つ変わる、0.05・0.10・0.15 度は区画ファイル 101 個がすべて同じバイト。その最小の 0.05 にした。関東全体（34 地域）でも確かめた（2026-12-08）: 境の辺 4,794 本、食い違い 0 本（`docs/試し_関東.md`）。全国の本番で、境をまたいで長く道が続く地方（北海道など）では足りないことがあり、そのときは止まるので `--margin` を上げる。連結成分はこの範囲では数えず、全地域の辺をまとめて数える | `tools/build/config.py` `READ_MARGIN_DEG` |
+| 結び付かなかった事故の上限 | 出す区画の中の事故の 1 割（0.10。`--unattached-limit` で変えられる） | 道に寄せられない事故が多いときは、道の読み込みか事故の座標がおかしい疑いがあるので止める。PBF の端の地域は、PBF に道が無い隣の県の事故を含むため、関東の測定（2026-12-08）では 1.0 にして測った（全体の 16.8%、うち 133,759 件が PBF の外の 5 県、関東の県の中は 0.4〜2.2%）。全国の本番は既定のまま | `tools/build/build_data.py` `--unattached-limit` |
+| 区画ファイルの圧縮 | gzip（強さ 9）で置き、`index.json` の大きさも圧縮後。端末は先頭が gzip の印（1f 8b）のときだけ `DecompressionStream` で戻す | 送る量と読む量の上限を、実際に送られる量で数えるため（設計 §11-1。試しの圧縮率は約 43%） | `tools/build/meshout.py` `gzip_mesh`・`public/js/data.js` `gunzipIfNeeded` |
+| 長い経路の上限 | 直線 40 km までは必ず探す。40 km を超え 112 km までは、読む区画の大きさ（`index.json` の値の合計、**圧縮後**）が 48 MB（48,000,000 バイト）以内なら探す。112 km を超えると探さない | 一度に読む量を抑えるため。112 km は KansuiNavi の NK-10 に合わせた。48 MB は前の 16.7 MB（圧縮前）の約 2.9 倍で、試しの圧縮率 約 43% から圧縮前でおよそ 112 MB（設計 §11-2） | `public/js/config.js` `LONG_ROUTE` |
+| 読む量の上限（距離によらない） | 56,000,000 バイト（`index.json` の値の合計、**圧縮後**）。超えたら「遠すぎる」。事故を避けるルートを探す途中で超えたときは、最短だけを出す | 40 km 以内でも、つながらない 2 点などで区画を読み続けないため。前の 128 MB（圧縮前）に当たる大きさ（設計 §11-2） | `public/js/config.js` `LONG_ROUTE.hardMaxBytes` |
+| 読んだ区画を捨てる量 | 新しい探索を始める前に、読んだ区画の圧縮前の合計が 160,000,000 バイトを超えていたら、読んだ区画を捨てて読み直しから | 端末のメモリを使い続けないため（設計 §11-5） | `public/js/config.js` `STORE_MAX_RAW_BYTES` |
+| 作業の場所 | `/Volumes/4TB/SafeRoute/`（環境変数 `SAFEROUTE_WORK` で変える）。`raw/osm`・`raw/npa` に元データ、`data/` に出力 | 全国分の元データ・途中のファイルが内蔵の SSD に入らないため、外付けの SSD（APFS、空き 3.5 TB。2026-12-08 確認）に置く（設計 §11） | `tools/build/config.py` `DEFAULT_WORK`・`tools/*.sh` |
 | 事故の点を出す拡大と区画数 | 地図の拡大が 14 以上のとき、見えている範囲に掛かる区画（12 まで）の事故だけ | 全国の事故を一度に読まないため | `public/js/config.js` `ACCIDENT_MIN_ZOOM`・`ACCIDENT_MAX_MESHES` |
 | 初めて開いたときの地図 | 緯度 36.5・経度 138.0・拡大 5（日本全体）。2 回目からは前回の位置 | 全国向けの最初の画面として決めた | `public/js/config.js` `DEFAULT_VIEW` |
-| 試しの対応範囲 | 神奈川県（とその周りの区画）だけ | 全国分のデータは作っていない（このページ「データの作り直し方」の試し）。範囲外の場所は「まだ使えません」と出す | `build/data/index.json` の区画の一覧 |
-| 区画ファイルの大きさの目安 | 8 MB 以下（神奈川県の試しの目標。止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（16.7 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |
+| 試しの対応範囲 | 神奈川県（とその周りの区画）だけ | 全国分のデータは作っていない（このページ「データの作り直し方」の試し）。範囲外の場所は「まだ使えません」と出す | `<作業の場所>/data/index.json` の区画の一覧 |
+| 区画ファイルの大きさの目安 | 圧縮後 8 MB 以下（止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（48 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |
 | 道に寄せる先にする連結成分の大きさ | 節点 5,000 以上（手段ごと。歩きは向きを無視した連結成分、自転車・車は一方通行を守った強連結成分で数える）。目的地は出発地と同じ成分にだけ寄せる | 全国では本州・北海道・九州・四国・沖縄本島などが別の成分になるため、「いちばん大きな成分だけ」をやめ、小さな島（駐車場の中の道など）だけを外す目安 | `tools/build/config.py` `SNAP_MIN_COMPONENT` |
 | 事故を辺に結び付ける半径 r | 20 m | 事故の位置の誤差と道の幅を見込んだ目安。1 件の事故は、半径内にある**すべての**辺に結び付ける（手段の区別なし。交差点の事故は、そこに集まるどの道にも重さとして効く）。ルートの件数は同じ事故を 1 回だけ数える | `tools/build/config.py` `ATTACH_RADIUS_M` |
 | 事故の重み | 死亡事故 3、負傷事故 1 | 本票は死亡と負傷の 2 区分だけで、重傷は区別できない。死亡を重く数えるだけにした | `public/js/config.js` `SEVERITY_WEIGHT` |
@@ -142,4 +157,4 @@ npx wrangler pages deploy
 
 プロジェクトは 2026-12-08 に `npx wrangler pages project create anzennavi --production-branch main --force` で作りました（wrangler 4.171 は `--force` が無いと Workers 側へ回して失敗したため。作った後は `--force` は要りません）。
 
-初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまでが条件です（[Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）。データ（`build/data/`）は `public/` の外にあるので、アプリと一緒には出ません。データは別の Pages プロジェクト `anzennavi-data` に、`tools/data-site/_headers` を添えて出します（Task 6）。
+初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまでが条件です（[Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）。データ（`<作業の場所>/data/`）はリポジトリの外にあるので、アプリと一緒には出ません。データは別の Pages プロジェクト `anzennavi-data` に、`tools/data-site/_headers` を添えて出します（Task 6）。

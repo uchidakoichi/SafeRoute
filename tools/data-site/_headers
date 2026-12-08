@@ -1,4 +1,4 @@
-# データ用の Cloudflare Pages プロジェクトに置く（build/data/ の中身と一緒に出す）
+# データ用の Cloudflare Pages プロジェクトに置く（<作業の場所>/data/ の中身と一緒に出す。tools/deploy-data.sh）
 /*
   Access-Control-Allow-Origin: *
 /index.json

@@ -75,6 +75,43 @@ class EdgeIdTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_graph({"elements": els})
 
+    @staticmethod
+    def _line(n, wid=1):
+        els = [{"type": "node", "id": i, "lat": 35.0 + i * 1e-5, "lon": 139.0} for i in range(1, n + 1)]
+        els.append({"type": "way", "id": wid, "nodes": list(range(1, n + 1)), "tags": {"highway": "footway"}})
+        return els
+
+    @staticmethod
+    def _touch(wid, nid):
+        return [{"type": "node", "id": 900000 + wid, "lat": 36.0, "lon": 140.0},
+                {"type": "way", "id": wid, "nodes": [nid, 900000 + wid], "tags": {"highway": "footway"}}]
+
+    def test_id_is_position_of_first_node_in_way(self):
+        els = self._line(5) + self._touch(2, 4)  # way 1 は node 4（位置 3）で区切れる
+        ids = sorted(e.id for e in build_graph({"elements": els}).edges if e.id // 4096 == 1)
+        self.assertEqual(ids, [4096 + 0, 4096 + 3])
+
+    def test_id_does_not_depend_on_what_else_is_read(self):
+        narrow = self._line(5) + self._touch(2, 4)
+        wide = narrow + self._touch(3, 2)  # 広く読むと node 2 でも区切れる
+        def by_first(els):
+            g = build_graph({"elements": els})
+            return {g.node_ids[e.a]: e.id for e in g.edges if e.id // 4096 == 1}
+        n, w = by_first(narrow), by_first(wide)
+        self.assertEqual(n[4], w[4])
+        self.assertEqual(n[1], w[1])
+        self.assertEqual(w[2], 4096 + 1)
+
+    def test_position_4096_stops_even_with_few_pieces(self):
+        els = self._line(4098) + self._touch(2, 4097)  # 区切りは 2 つだが、2 つ目の始まりが位置 4096
+        with self.assertRaises(ValueError):
+            build_graph({"elements": els})
+
+    def test_position_4095_is_fine(self):
+        els = self._line(4097) + self._touch(2, 4096)  # 2 つ目の始まりが位置 4095
+        ids = sorted(e.id for e in build_graph({"elements": els}).edges if e.id // 4096 == 1)
+        self.assertEqual(ids, [4096, 4096 + 4095])
+
     def test_4096_pieces_is_fine(self):
         n = 4097  # 4096 区切り → k は 0..4095
         els = [{"type": "node", "id": i, "lat": 35.0 + i * 1e-5, "lon": 139.0} for i in range(1, n + 1)]
@@ -247,3 +284,19 @@ class PrefilterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_OSMIUM, SKIP_MSG)
+class RegionCodesTest(unittest.TestCase):
+    def test_counts_nodes_per_first_level_mesh_and_caches(self):
+        import shutil
+        from build.pbf import region_codes
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tiny.osm")
+            shutil.copy(TINY, path)
+            got = region_codes(path)
+            self.assertEqual(got, {"5239": 25})  # tiny.osm の node はすべて 1 次区画 5239（35.0〜35.33、139〜140）
+            self.assertTrue(os.path.exists(path + ".regions.json"))
+            with open(path + ".regions.json", "w", encoding="utf-8") as f:
+                f.write('{"9999": 1}')
+            self.assertEqual(region_codes(path), {"9999": 1})  # PBF より新しければ使い回す

@@ -1,15 +1,17 @@
 """道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのバイナリ（formatVersion 2）に分けて書く。
 
 形式の正は docs/data-format-v2.md。encode_mesh と decode_mesh はその文書と同じにすること。
+置くファイルは encode_mesh の結果を gzip したもの（gzip_mesh、<code>.bin.gz）。読み戻しは read_mesh。
 
 決まり（設計 §6.1・§10）:
 - 節点の「家」の区画 = ファイルに書く座標（µ度 ÷ 1e6）が入る区画（written_mesh）。
 - 辺は、両端の節点の家の区画の両方に入る。区画のファイルは、そこに入る辺の両端の節点（番号・座標）をすべて持つ。
 - 右左折禁止は、つなぎ目（via）の節点の家の区画に入れる。辺は全国の番号で指す。
 - 区画の事故の表 = 地点がその区画に入る事故 ＋ その区画の辺が結び付く事故。辺からは表の中の位置で指す。
-- 寄せる先の成分の番号（comp）: 手段ごとに、節点数が min_component 以上の成分に、大きい順に 1.. を振る。
-  歩きは向きを無視した連結成分、自転車・車は一方通行を守った強連結成分（右左折禁止は見ない。車は carKmh 0 の辺を除く）。
+- 寄せる先の成分の番号（comp）は components.py で数える。地域ごとの工程は 0 のまま書き（iter_meshes の comps=None）、
+  全国の工程が set_mesh_comps で埋める。
 """
+import gzip
 import math
 import os
 import struct
@@ -17,16 +19,12 @@ import sys
 from array import array
 from typing import Dict, List
 
+from .components import snap_components
 from .mesh import LAT2_SEC, LON2_SEC, mesh_code
-from .osm import BIKE_BWD, BIKE_FWD, CAR_BITS, CAR_BWD, CAR_FWD, FOOT, Graph
+from .osm import CAR_BITS, Graph
 
 FORMAT_VERSION = 2
 MAGIC = b"ANZM"
-
-# 寄せる先の成分の番号は手段ごとに 1 バイト（0 = 寄せない）。並びは 歩き・自転車・車
-MAX_COMPONENTS = 255
-# 手段ごとの（from→to に要るビット, to→from に要るビット, 車か）
-_MODE_ARCS = ((FOOT, FOOT, False), (BIKE_FWD, BIKE_BWD, False), (CAR_FWD, CAR_BWD, True))
 
 # 見出しの数（docs/data-format-v2.md の「見出し」と同じ順）
 _COUNTS = ("nNodes", "nEdges", "nGeomPoints", "nAcc", "nAccLinks", "nTurnBans", "accIndexBytes")
@@ -65,138 +63,6 @@ def meshes_in_bbox(bbox) -> List[str]:
     return sorted(out)
 
 
-def _csr(n: int, graph: Graph, fwd: int, bwd: int, is_car: bool):
-    """その手段で通れる向きの弧を、節点ごとにまとめた形（head[v]..head[v+1] が v から出る弧の行き先）。"""
-    deg = array("i", bytes(4 * (n + 1)))
-    touched = bytearray(n)
-    for e in graph.edges:
-        f = e.flags
-        if not f & (fwd | bwd):
-            continue
-        if is_car and int(round(e.car_kmh)) <= 0:
-            continue  # 端末は carKmh 0 の辺を通れないものとして扱う
-        if f & fwd:
-            deg[e.a + 1] += 1
-            touched[e.a] = touched[e.b] = 1
-        if f & bwd:
-            deg[e.b + 1] += 1
-            touched[e.a] = touched[e.b] = 1
-    for v in range(n):
-        deg[v + 1] += deg[v]
-    head = deg
-    adj = array("i", bytes(4 * head[n]))
-    fill = array("i", head[:n])
-    for e in graph.edges:
-        f = e.flags
-        if not f & (fwd | bwd):
-            continue
-        if is_car and int(round(e.car_kmh)) <= 0:
-            continue
-        if f & fwd:
-            adj[fill[e.a]] = e.b
-            fill[e.a] += 1
-        if f & bwd:
-            adj[fill[e.b]] = e.a
-            fill[e.b] += 1
-    return head, adj, touched
-
-
-def _scc(n: int, head, adj):
-    """強連結成分（Tarjan、再帰なし）。戻り値: 節点ごとの成分の番号（array('i')）と、成分の数。"""
-    index = array("i", [-1]) * n
-    low = array("i", bytes(4 * n))
-    comp = array("i", [-1]) * n
-    on_stack = bytearray(n)
-    stack = array("i")
-    call = array("i")   # 探索中の節点
-    nxt = array("i")    # その節点の、次に見る弧の位置
-    counter = 0
-    n_comp = 0
-    for s in range(n):
-        if index[s] != -1:
-            continue
-        index[s] = low[s] = counter
-        counter += 1
-        stack.append(s)
-        on_stack[s] = 1
-        call.append(s)
-        nxt.append(head[s])
-        while call:
-            v = call[-1]
-            i = nxt[-1]
-            end = head[v + 1]
-            descended = False
-            while i < end:
-                w = adj[i]
-                i += 1
-                if index[w] == -1:
-                    nxt[-1] = i
-                    index[w] = low[w] = counter
-                    counter += 1
-                    stack.append(w)
-                    on_stack[w] = 1
-                    call.append(w)
-                    nxt.append(head[w])
-                    descended = True
-                    break
-                if on_stack[w] and index[w] < low[v]:
-                    low[v] = index[w]
-            if descended:
-                continue
-            call.pop()
-            nxt.pop()
-            if low[v] == index[v]:
-                while True:
-                    w = stack.pop()
-                    on_stack[w] = 0
-                    comp[w] = n_comp
-                    if w == v:
-                        break
-                n_comp += 1
-            if call:
-                u = call[-1]
-                if low[v] < low[u]:
-                    low[u] = low[v]
-    return comp, n_comp
-
-
-def snap_components(graph: Graph, min_component: int):
-    """寄せる先の成分の番号（歩き・自転車・車の 3 つの bytearray。節点ごと）。
-
-    0 = 寄せない。1.. = その手段で、節点数が min_component 以上の成分を大きい順（同じなら節点の位置の小さい順）に
-    並べた番号。歩きは向きを無視した連結成分、自転車・車は一方通行を守った強連結成分（右左折禁止は見ない）。
-    車は carKmh が 0 に丸まる辺を除く。その手段の弧が 1 本も無い節点は 0。大きな成分が 255 を超えたら ValueError。
-    """
-    n = len(graph.nodes)
-    out = []
-    for name, (fwd, bwd, is_car) in zip(("歩き", "自転車", "車"), _MODE_ARCS):
-        head, adj, touched = _csr(n, graph, fwd, bwd, is_car)
-        comp, n_comp = _scc(n, head, adj)
-        del head, adj
-        size = array("i", bytes(4 * n_comp))
-        first = array("i", [n]) * n_comp
-        for v in range(n):
-            if touched[v]:
-                c = comp[v]
-                size[c] += 1
-                if v < first[c]:
-                    first[c] = v
-        big = sorted((c for c in range(n_comp) if size[c] >= min_component and size[c] > 0),
-                     key=lambda c: (-size[c], first[c]))
-        if len(big) > MAX_COMPONENTS:
-            raise ValueError("%sの大きな成分が %d 個あり、1 バイト（%d）に入りません" % (name, len(big), MAX_COMPONENTS))
-        rank = array("B", bytes(n_comp))
-        for k, c in enumerate(big):
-            rank[c] = k + 1
-        marks = bytearray(n)
-        for v in range(n):
-            if touched[v]:
-                marks[v] = rank[comp[v]]
-        out.append(marks)
-        del comp, size, first, rank
-    return tuple(out)
-
-
 def _micro(v: float) -> int:
     return int(round(v * 1e6))
 
@@ -207,17 +73,19 @@ def written_mesh(lat: float, lon: float) -> str:
 
 
 def build_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, min_component: int):
-    """iter_meshes の結果を dict にまとめる。戻り値: ({code: 区画の dict}, stats)。"""
+    """iter_meshes の結果を dict にまとめる（成分の番号はこのグラフの中で数える。テスト用）。
+    戻り値: ({code: 区画の dict}, stats)。"""
     stats = {}
-    out = dict(iter_meshes(graph, accidents, edge_acc, codes, min_component, stats))
+    comps = snap_components(graph, min_component)
+    out = dict(iter_meshes(graph, accidents, edge_acc, codes, comps, stats))
     return out, stats
 
 
-def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, min_component: int,
-                stats: dict):
+def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, comps, stats: dict):
     """区画ごとの中身（区画の中の位置で指し合う形の dict）を 1 つずつ返す。codes の区画のうち、辺か事故のあるものだけ。
 
     accidents の各要素は id（全国で一意の番号）を持つこと。edge_acc は attach の結果（accidents の添字）。
+    comps は（歩き, 自転車, 車）の、グラフの節点ごとの成分の番号。None なら 0（あとで set_mesh_comps で埋める）。
     (code, dict) を返す。dict の形は encode_mesh の入力。stats["maxCarKmh"] は最後まで回すと決まる。
     """
     for e in graph.edges:
@@ -225,7 +93,10 @@ def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], 
             raise ValueError("番号の無い辺があります（%d→%d）" % (graph.node_ids[e.a], graph.node_ids[e.b]))
     codes = set(codes)
     home = [written_mesh(lat, lon) for lat, lon in graph.nodes]
-    comp_foot, comp_bike, comp_car = snap_components(graph, min_component)
+    if comps is None:
+        zero = bytes(len(graph.nodes))
+        comps = (zero, zero, zero)
+    comp_foot, comp_bike, comp_car = comps
 
     mesh_edges: Dict[str, List[int]] = {}
     for i, e in enumerate(graph.edges):
@@ -445,6 +316,41 @@ def decode_mesh(buf: bytes) -> dict:
     }
 
 
+def mesh_nodes(buf: bytes):
+    """区画ファイル（gzip を戻したもの）の節点の nodeId・nodeLat・nodeLon（array）。"""
+    head = _HEAD.unpack_from(buf, 0)
+    if head[0] != MAGIC or head[1] != FORMAT_VERSION:
+        raise ValueError("区画のファイルではありません")
+    out = []
+    for k in (0, 1, 2):
+        off, ln = struct.unpack_from("<II", buf, _HEAD.size + 8 * k)
+        a = array(SECTIONS[k][1])
+        a.frombytes(buf[off:off + ln])
+        if sys.byteorder != "little":
+            a.byteswap()
+        out.append(a)
+    return tuple(out)
+
+
+def set_mesh_comps(buf: bytes, comp: bytes) -> bytes:
+    """区画ファイル（gzip を戻したもの）の nodeComp を comp（3 × nNodes バイト）に置き換えたものを返す。"""
+    off, ln = struct.unpack_from("<II", buf, _HEAD.size + 8 * 3)
+    if SECTIONS[3][0] != "nodeComp" or len(comp) != ln:
+        raise ValueError("成分の番号の長さが区画と合いません（%d / %d）" % (len(comp), ln))
+    return buf[:off] + bytes(comp) + buf[off + ln:]
+
+
+def gzip_mesh(raw: bytes) -> bytes:
+    """区画ファイル（encode_mesh の結果）を gzip にする。時刻は 0 にして、同じ中身なら同じバイトにする。"""
+    return gzip.compress(raw, compresslevel=9, mtime=0)
+
+
+def read_mesh(path: str) -> dict:
+    """書いた <code>.bin.gz を読み戻す（テストと確かめ用）。"""
+    with open(path, "rb") as f:
+        return decode_mesh(gzip.decompress(f.read()))
+
+
 def _write(path: str, data: bytes) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -459,14 +365,16 @@ def _write(path: str, data: bytes) -> None:
 
 
 def mesh_path(data_version: str, code: str) -> str:
-    return os.path.join(data_version, "m", code + ".bin")
+    return os.path.join(data_version, "m", code + ".bin.gz")
 
 
 def write_dataset(out_dir: str, index: dict, meshes: Dict[str, bytes], extra: Dict[str, bytes],
                   max_file_bytes: int, max_files: int, dumps) -> dict:
-    """区画（符号化済み）を <out>/<dataVersion>/m/<code>.bin、extra を <out>/<name>、最後に <out>/index.json に書く。
+    """区画（gzip_mesh 済み）を <out>/<dataVersion>/m/<code>.bin.gz、extra を <out>/<name>、最後に <out>/index.json
+    に書く。
 
-    上限を超えるときは何も書かずに LimitError。書いた index（meshes = {code: バイト数}）を返す。
+    上限（max_file_bytes は圧縮後のファイルの大きさ）を超えるときは何も書かずに LimitError。
+    書いた index（meshes = {code: 圧縮後のバイト数}）を返す。
     """
     version_dir = os.path.join(out_dir, index["dataVersion"])
     if os.path.exists(version_dir):

@@ -1,13 +1,15 @@
 #!/bin/sh
-# Geofabrik の地方ごとの PBF を data/raw/osm/ に取る（MD5 を照合。もうあれば取らない）。
+# Geofabrik の地方ごとの PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合。もうあれば取らない）。
+# 作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる。
 #   tools/fetch_osm.sh kanto [chubu ...]
 # 置き場所: https://download.geofabrik.de/asia/japan/<地方>/<地方>-latest.osm.pbf（2026-12-08 に確かめた。古い
 # asia/japan/<地方>-latest.osm.pbf は 301 で移る）
 # 取ったものは .part に置き、MD5 が合ってから名前を変える。合わなければ .part と .md5 を消して止まる。
 set -eu
 [ $# -ge 1 ] || { echo "使い方: $0 <地方> [<地方> ...]  例: kanto chubu kinki" >&2; exit 2; }
-cd "$(dirname "$0")/.."
-OUT=data/raw/osm
+WORK=${SAFEROUTE_WORK:-/Volumes/4TB/SafeRoute}
+[ -d "$WORK" ] || { echo "作業の場所 $WORK がありません。外付けの SSD がつながっているか確かめてください（別の場所は SAFEROUTE_WORK で指定）" >&2; exit 1; }
+OUT=$WORK/raw/osm
 mkdir -p "$OUT"
 md5of() { if command -v md5sum >/dev/null 2>&1; then md5sum "$1" | cut -d' ' -f1; else md5 -q "$1"; fi; }
 for r in "$@"; do

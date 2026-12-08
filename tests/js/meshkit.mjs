@@ -1,6 +1,7 @@
 // テスト用: 全体の道路網（番号つき）を区画ごとのバイナリ（docs/data-format-v2.md）に分け、
 // fetch の代わりを作る。基準として、全部を 1 つにした道路網での Dijkstra も持つ。
 // 区画に分ける決まりは tools/build/meshout.py の iter_meshes・encode_mesh と同じ。
+import { gzipSync } from "node:zlib";
 import { meshCode } from "../../public/js/mesh.js";
 import { FLAG, SEVERITY_WEIGHT, SPEED_KMH } from "../../public/js/config.js";
 
@@ -107,14 +108,19 @@ export function encodeMesh(m, opts = {}) {
 }
 
 // fetch の代わり。index・区画の取得を記録する。versions: [{dataVersion, meshes: Map}]（読み直すたびに次へ）
+// 区画は本番と同じく gzip して <dataVersion>/m/<code>.bin.gz に置き、index の大きさは圧縮後のバイト数。
+// encoding: "gzip"（既定。gzip のまま返す）/ "decoded"（配信側が Content-Encoding で既に戻した形。中身は圧縮前、
+// index は圧縮後の大きさ）
 export function fakeServer(meshes, { base = "https://d.example/", maxCarKmh = 36, dataVersion = "20261208000000",
-  missing = () => false, nextVersion = null } = {}) {
+  missing = () => false, nextVersion = null, encoding = "gzip" } = {}) {
   const log = { index: 0, meshes: [] };
   let cur = { dataVersion, meshes };
+  const packed = new Map(); // 元の Uint8Array → gzip したもの
+  const gz = (b) => { let x = packed.get(b); if (!x) packed.set(b, (x = new Uint8Array(gzipSync(b, { level: 9 })))); return x; };
   const indexOf = (v) => JSON.stringify({
     formatVersion: 2, dataVersion: v.dataVersion, builtAt: "2026-12-08T00:00:00Z", osmTimestamp: "",
     years: [2019, 2025], sources: ["test"], snapMinComponent: 3, maxCarKmh,
-    meshes: Object.fromEntries([...v.meshes].map(([c, b]) => [c, b.byteLength])),
+    meshes: Object.fromEntries([...v.meshes].map(([c, b]) => [c, gz(b).byteLength])),
   });
   const fetchFn = async (url) => {
     if (!url.startsWith(base)) return { ok: false, status: 404 };
@@ -124,15 +130,15 @@ export function fakeServer(meshes, { base = "https://d.example/", maxCarKmh = 36
       const body = indexOf(cur);
       return { ok: true, status: 200, json: async () => JSON.parse(body), text: async () => body };
     }
-    const m = /^(\d+)\/m\/(\d{6})\.bin$/.exec(p);
+    const m = /^(\d+)\/m\/(\d{6})\.bin\.gz$/.exec(p);
     if (!m) return { ok: false, status: 404 };
     log.meshes.push(m[2]);
     const b = m[1] === cur.dataVersion ? cur.meshes.get(m[2]) : null;
     if (!b || missing(m[2], m[1])) return { ok: false, status: 404 };
-    const copy = b.slice().buffer;
+    const copy = (encoding === "decoded" ? b : gz(b)).slice().buffer;
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
-  return { fetchFn, base, log };
+  return { fetchFn, base, log, gz };
 }
 
 // 寄せる先の成分の番号（meshout.snap_components と同じ）。手段ごとに 0 = 寄せない、1.. = 節点数 ≥ minComponent の

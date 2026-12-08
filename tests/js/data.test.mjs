@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decodeMesh, parseIndex, DataError } from "../../public/js/data.js";
+import { gzipSync } from "node:zlib";
+import { decodeMesh, gunzipIfNeeded, parseIndex, DataError } from "../../public/js/data.js";
 import { encodeMesh } from "./meshkit.mjs";
 
 // tools/build/meshout.py の encode_mesh で作ったもの（中身は下の値）
@@ -121,4 +122,22 @@ badIndex("no maxCarKmh", (ix) => { delete ix.maxCarKmh; });
 badIndex("years not a pair", (ix) => { ix.years = [2019]; });
 test("rejects index that is not an object", () => {
   assert.throws(() => parseIndex(null), isKey("dataCorrupt"));
+});
+
+test("gunzipIfNeeded inflates only when the gzip mark (1f 8b) is there", async () => {
+  const raw = pyBin();
+  const gz = gzipSync(new Uint8Array(raw));
+  const packed = gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.byteLength);
+  const out = await gunzipIfNeeded(packed);
+  assert.deepEqual(new Uint8Array(out), new Uint8Array(raw));
+  assert.equal(decodeMesh(out).code, "523940");
+  // 印が無ければそのまま（配信側が Content-Encoding で既に戻した場合）
+  assert.equal(await gunzipIfNeeded(raw), raw);
+  const tiny = new Uint8Array([0x1f]).buffer;
+  assert.equal(await gunzipIfNeeded(tiny), tiny);
+});
+
+test("a broken gzip is dataCorrupt", async () => {
+  const bad = new Uint8Array([0x1f, 0x8b, 8, 0, 1, 2, 3]).buffer;
+  await assert.rejects(gunzipIfNeeded(bad), isKey("dataCorrupt"));
 });
