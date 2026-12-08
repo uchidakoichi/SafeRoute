@@ -1,6 +1,7 @@
-// ルート探し（DOM に触れない純粋な関数）
-import { FLAG, SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH } from "./config.js";
-import { buildNodeIndex, nearestNode } from "./geo.js";
+// ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
+import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE } from "./config.js";
+import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
+import { meshCode, meshesAround } from "./mesh.js";
 
 const ALL_CATEGORIES = 7;
 const MAX_HALVINGS = 6;
@@ -10,81 +11,47 @@ const DIR_FLAGS = {
   bike: [FLAG.BIKE_FWD, FLAG.BIKE_BWD],
   car: [FLAG.CAR_FWD, FLAG.CAR_BWD],
 };
+// A* の見積もりに掛ける値。辺の長さはデシメートルに丸め、座標は µ度に丸めてあるので、
+// 直線距離そのままだと短い辺で実際の長さをわずかに超えることがある。少し小さく見積もって、
+// 見積もりが実際を超えない（最短が変わらない）ようにする。実装の都合の値で、結果は変えない。
+const H_FACTOR = 0.99;
 
-// 状態 s = 2*辺 + 向き（0: from→to、1: to→from）。s の行き先の点:
-const headOf = (graph, s) => (s & 1 ? graph.edge.from[s >> 1] : graph.edge.to[s >> 1]);
+class TooFar extends Error {}
 
 function cache(graph) {
-  if (!graph._router) graph._router = { modes: new Map(), weights: new Map(), bans: null };
+  if (!graph._router) graph._router = { weights: new Map(), snapIndex: new Map() };
   return graph._router;
 }
 
-// 手段ごとの隣接（CSR: 点 → そこから出られる状態）と基本量（m または秒）
-function modeData(graph, mode) {
-  const c = cache(graph);
-  let d = c.modes.get(mode);
-  if (d) return d;
-  const dirFlags = DIR_FLAGS[mode];
-  if (!dirFlags) throw new Error("unknown mode: " + mode);
-  const { from, to, len, flags, carKmh } = graph.edge;
-  const nNodes = graph.nodeLat.length;
-  const nEdges = from.length;
-  const start = new Int32Array(nNodes + 1);
-  const ok = (e, dir) => (flags[e] & dirFlags[dir]) !== 0;
-  for (let e = 0; e < nEdges; e++) {
-    if (ok(e, 0)) start[from[e] + 1]++;
-    if (ok(e, 1)) start[to[e] + 1]++;
-  }
-  for (let i = 0; i < nNodes; i++) start[i + 1] += start[i];
-  const out = new Int32Array(start[nNodes]);
-  const fill = start.slice(0, nNodes);
-  for (let e = 0; e < nEdges; e++) {
-    if (ok(e, 0)) out[fill[from[e]]++] = 2 * e;
-    if (ok(e, 1)) out[fill[to[e]]++] = 2 * e + 1;
-  }
-  const base = new Float64Array(nEdges);
-  for (let e = 0; e < nEdges; e++) {
-    base[e] = mode === "car" ? (carKmh[e] > 0 ? len[e] / (carKmh[e] / 3.6) : Infinity) : len[e];
-  }
-  d = { start, out, base };
-  c.modes.set(mode, d);
-  return d;
+function baseCost(graph, mode, e) {
+  if (mode !== "car") return graph.edge.len[e];
+  const kmh = graph.edge.carKmh[e];
+  return kmh > 0 ? graph.edge.len[e] / (kmh / 3.6) : Infinity;
 }
 
-// 車の右左折禁止: 入ってきた辺 → 禁止の出る辺の集合
-function banMap(graph) {
-  const c = cache(graph);
-  if (c.bans) return c.bans;
-  const m = new Map();
-  for (const k of graph.turnBans) {
-    const [f, t] = k.split(",").map(Number);
-    let s = m.get(f);
-    if (!s) m.set(f, (s = new Set()));
-    s.add(t);
-  }
-  c.bans = m;
-  return m;
-}
-
-export function edgeWeight(graph, edgeId, categories) {
+export function edgeWeight(graph, e, categories) {
   const { acc, accStart } = graph.edge;
   let w = 0;
-  for (let i = accStart[edgeId]; i < accStart[edgeId + 1]; i++) {
+  for (let i = accStart[e]; i < accStart[e + 1]; i++) {
     const a = graph.accidents[acc[i]];
     if (a[3] & categories) w += SEVERITY_WEIGHT[a[4]] || 0;
   }
   return w;
 }
 
-function weights(graph, categories) {
+// 種類ごとの辺の重みを覚えておく（道路網が伸びたら広げる。-1 は未計算）
+function weightFn(graph, categories) {
   const c = cache(graph);
-  let w = c.weights.get(categories);
-  if (w) return w;
-  const n = graph.edge.from.length;
-  w = new Float64Array(n);
-  for (let e = 0; e < n; e++) w[e] = edgeWeight(graph, e, categories);
-  c.weights.set(categories, w);
-  return w;
+  return (e) => {
+    let w = c.weights.get(categories);
+    if (!w || w.length <= e) {
+      const nw = new Float64Array(Math.max(graph.edge.id.length, e + 1)).fill(-1);
+      if (w) nw.set(w);
+      c.weights.set(categories, (w = nw));
+    }
+    if (w[e] < 0) w[e] = edgeWeight(graph, e, categories);
+    return w[e];
+  };
 }
 
 // 二分ヒープ（最小）。古い項目は取り出し側で読み飛ばす
@@ -129,20 +96,19 @@ class Heap {
 }
 
 function makeRoute(graph, mode, states, categories) {
-  const { len } = graph.edge;
-  const base = modeData(graph, mode).base;
+  const { len, acc, accStart } = graph.edge;
   const edges = [], dirs = [];
   let distanceM = 0, baseSum = 0;
   const cmask = categories || ALL_CATEGORIES;
   const seen = new Set();
   let accidentCount = 0, fatalCount = 0;
-  const { acc, accStart } = graph.edge;
   for (const s of states) {
     const e = s >> 1;
     edges.push(e);
     dirs.push(s & 1 ? -1 : 1);
     distanceM += len[e];
-    baseSum += base[e];
+    baseSum += baseCost(graph, mode, e);
+    // 同じ事故は 1 回だけ数える（事故の位置は番号で重複を除いてある）
     for (let i = accStart[e]; i < accStart[e + 1]; i++) {
       const id = acc[i];
       if (seen.has(id)) continue;
@@ -160,81 +126,178 @@ function makeRoute(graph, mode, states, categories) {
   return r;
 }
 
-export function findRoute(graph, { mode, fromNode, toNode, categories, safety }) {
-  const { start, out, base } = modeData(graph, mode);
-  if (fromNode === toNode) return makeRoute(graph, mode, [], categories);
-  const w = safety > 0 && categories ? weights(graph, categories) : null;
-  const isCar = mode === "car";
-  const bans = isCar ? banMap(graph) : null;
-  const nStates = 2 * graph.edge.from.length;
-  const dist = new Float64Array(nStates).fill(Infinity);
-  const prev = new Int32Array(nStates).fill(-1);
-  const done = new Uint8Array(nStates);
-  const heap = new Heap();
-  const cost = (e) => (w ? base[e] * (1 + safety * w[e]) : base[e]);
+// 区画を読む窓口。budget があれば、読む区画の大きさ（index.json の値）を数え、上限で止める
+async function need(store, budget, code) {
+  if (budget) {
+    if (budget.codes.has(code)) return;
+    budget.codes.add(code);
+    if (store.has(code)) {
+      budget.bytes += store.size(code);
+      budget.meshes++;
+      if (budget.bytes > budget.limit) throw new TooFar();
+    }
+  }
+  await store.ensure(code);
+}
 
-  for (let i = start[fromNode]; i < start[fromNode + 1]; i++) {
-    const s = out[i];
-    const c = cost(s >> 1);
-    if (c < dist[s]) { dist[s] = c; heap.push(c, s); }
+function versionCheck(store, graph) {
+  if (store.graph !== graph) {
+    const err = new Error("data version changed");
+    err.name = "DataVersionChanged";
+    throw err;
+  }
+}
+
+// A*。fromNode・toNode は store.graph の中の位置（読んである節点）。節点を広げる前に、その家の区画を読む。
+// 見積もり: 歩き・自転車は直線距離（m）、車は直線距離 ÷ データ中の最高速度（秒）。
+export async function findRoute(store, { mode, fromNode, toNode, categories, safety }, budget = null) {
+  const dirFlags = DIR_FLAGS[mode];
+  if (!dirFlags) throw new Error("unknown mode: " + mode);
+  const g = store.graph;
+  if (fromNode === toNode) return makeRoute(g, mode, [], categories);
+  const isCar = mode === "car";
+  const w = safety > 0 && categories ? weightFn(g, categories) : null;
+  const tLat = g.nodeLat[toNode], tLon = g.nodeLon[toNode];
+  const hScale = H_FACTOR * (isCar ? (store.maxCarKmh > 0 ? 3.6 / store.maxCarKmh : 0) : 1);
+  const h = (n) => (hScale ? hScale * haversineM(g.nodeLat[n], g.nodeLon[n], tLat, tLon) : 0);
+  const cost = (e) => (w ? baseCost(g, mode, e) * (1 + safety * w(e)) : baseCost(g, mode, e));
+
+  let cap = 0;
+  let dist = new Float64Array(0), prev = new Int32Array(0), done = new Uint8Array(0);
+  const fit = () => {
+    const n = 2 * g.nEdges;
+    if (n <= cap) return;
+    cap = Math.max(n, 2 * cap);
+    const d = new Float64Array(cap).fill(Infinity); d.set(dist); dist = d;
+    const p = new Int32Array(cap).fill(-1); p.set(prev); prev = p;
+    const o = new Uint8Array(cap); o.set(done); done = o;
+  };
+  // この探索で確かめた家の区画（index に無い区画も、確かめたら覚える）
+  const checked = new Set();
+  const ready = async (node) => {
+    const home = g.nodeHome[node];
+    if (checked.has(home)) return;
+    await need(store, budget, store.homeCode(node));
+    versionCheck(store, g);
+    checked.add(home);
+    fit();
+  };
+
+  await ready(fromNode);
+  fit();
+  const heap = new Heap();
+  for (let slot = g.adjHead[fromNode]; slot >= 0; slot = g.adjNext[slot]) {
+    // 枠の番号 = その節点から出る向きの状態
+    if (!(g.edge.flags[slot >> 1] & dirFlags[slot & 1])) continue;
+    const c = cost(slot >> 1);
+    if (c < dist[slot]) { dist[slot] = c; heap.push(c + h(toHead(g, slot)), slot); }
   }
   let goal = -1;
   while (heap.n > 0) {
     const s = heap.pop();
-    if (done[s] || heap.top > dist[s]) continue;
+    if (done[s]) continue;
     done[s] = 1;
-    const node = headOf(graph, s);
+    const node = toHead(g, s);
     if (node === toNode) { goal = s; break; }
+    if (!checked.has(g.nodeHome[node])) await ready(node);
     const e = s >> 1;
-    const a = start[node], b = start[node + 1];
-    const banned = isCar ? bans.get(e) : null;
-    for (let i = a; i < b; i++) {
-      const t = out[i];
+    const { flags, id } = g.edge;
+    let nOut = 0;
+    if (isCar) {
+      for (let slot = g.adjHead[node]; slot >= 0; slot = g.adjNext[slot]) {
+        if (flags[slot >> 1] & dirFlags[slot & 1]) nOut++;
+      }
+    }
+    const banned = isCar ? g.turnBans.get(id[e]) : null;
+    for (let t = g.adjHead[node]; t >= 0; t = g.adjNext[t]) {
       const te = t >> 1;
+      if (!(flags[te] & dirFlags[t & 1])) continue;
       if (isCar) {
-        if (te === e && b - a > 1) continue; // すぐの U ターン（行き止まりは除く）
-        if (banned && banned.has(te)) continue;
+        if (te === e && nOut > 1) continue; // すぐの U ターン（行き止まりは除く）
+        if (banned && banned.has(id[te])) continue;
       }
       if (done[t]) continue;
       const nd = dist[s] + cost(te);
-      if (nd < dist[t]) { dist[t] = nd; prev[t] = s; heap.push(nd, t); }
+      if (nd < dist[t]) { dist[t] = nd; prev[t] = s; heap.push(nd + h(toHead(g, t)), t); }
     }
   }
   if (goal < 0) return null;
   const states = [];
   for (let s = goal; s >= 0; s = prev[s]) states.push(s);
   states.reverse();
-  return makeRoute(graph, mode, states, categories);
+  return makeRoute(g, mode, states, categories);
 }
 
-function nodeIndex(graph) {
-  if (!graph._nodeIndex) graph._nodeIndex = buildNodeIndex(graph);
-  return graph._nodeIndex;
+// 状態 s = 2*辺 + 向き（0: from→to、1: to→from）。s の行き先の節点
+const toHead = (g, s) => (s & 1 ? g.edge.from[s >> 1] : g.edge.to[s >> 1]);
+
+// 点を道に寄せる: その点の区画と 300 m 以内に掛かる区画を読み、印のある節点のうち最も近いもの
+async function snap(store, budget, mode, p) {
+  const codes = meshesAround(p.lat, p.lon, SNAP_MAX_M).filter((c) => store.has(c));
+  const g = store.graph;
+  for (const c of codes) await need(store, budget, c);
+  versionCheck(store, g);
+  const c = cache(g);
+  let best = null;
+  for (const code of codes) {
+    let idx = c.snapIndex.get(code);
+    if (!idx) c.snapIndex.set(code, (idx = buildNodeIndex(g, g.meshNodes.get(code) || [])));
+    const r = nearestNode(idx, g, mode, p.lat, p.lon, SNAP_MAX_M);
+    if (r && (!best || r.distM < best.distM)) best = r;
+  }
+  return best;
 }
 
-export function planRoutes(graph, { mode, from, to, categories, safetyLevel }) {
-  const index = nodeIndex(graph);
-  const a = nearestNode(index, graph, mode, from.lat, from.lon, SNAP_MAX_M);
-  if (!a) return { status: "snapFailedFrom" };
-  const b = nearestNode(index, graph, mode, to.lat, to.lon, SNAP_MAX_M);
-  if (!b) return { status: "snapFailedTo" };
-  if (a.node === b.node) return { status: "same" };
+async function plan(store, { mode, from, to, categories, safetyLevel }, longRoute) {
+  if (!store.index) await store.loadIndex();
+  if (!store.has(meshCode(from.lat, from.lon))) return { status: "outOfArea", side: "from" };
+  if (!store.has(meshCode(to.lat, to.lon))) return { status: "outOfArea", side: "to" };
+  const straightM = haversineM(from.lat, from.lon, to.lat, to.lon);
+  if (straightM > longRoute.maxKm * 1000) return { status: "tooFar" };
+  // 直線 alwaysKm までは必ず受け付ける。超えるときは読む量の上限を掛ける
+  const budget = { codes: new Set(), bytes: 0, meshes: 0,
+    limit: straightM > longRoute.alwaysKm * 1000 ? longRoute.maxBytes : Infinity };
+  try {
+    const a = await snap(store, budget, mode, from);
+    if (!a) return { status: "snapFailedFrom" };
+    const b = await snap(store, budget, mode, to);
+    if (!b) return { status: "snapFailedTo" };
+    if (a.node === b.node) return { status: "same" };
 
-  const q = { mode, fromNode: a.node, toNode: b.node, categories };
-  const shortest = findRoute(graph, { ...q, safety: 0 });
-  if (!shortest) return { status: "unreachable" };
+    const q = { mode, fromNode: a.node, toNode: b.node, categories };
+    const stats = () => ({ meshes: budget.meshes, bytes: budget.bytes });
+    const shortest = await findRoute(store, { ...q, safety: 0 }, budget);
+    if (!shortest) return { status: "unreachable", stats: stats() };
 
-  let safety = SAFETY_LEVELS[safetyLevel] ?? SAFETY_LEVELS[DEFAULT_SAFETY];
-  // 種類なし・最短に事故なし → 重みを付けても最短が最良
-  if (!categories || shortestWeight(graph, shortest, categories) === 0) {
-    return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety };
+    let safety = SAFETY_LEVELS[safetyLevel] ?? SAFETY_LEVELS[DEFAULT_SAFETY];
+    // 種類なし・最短に事故なし → 重みを付けても最短が最良
+    if (!categories || shortestWeight(store.graph, shortest, categories) === 0) {
+      return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
+    }
+    const cap = shortest.base * MAX_DETOUR;
+    for (let i = 0; i <= MAX_HALVINGS; i++, safety /= 2) {
+      const r = await findRoute(store, { ...q, safety }, budget);
+      if (r && r.base <= cap) return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety, stats: stats() };
+    }
+    return { status: "ok", shortest, safer: shortest, detourCapped: true, safetyUsed: 0, stats: stats() };
+  } catch (err) {
+    if (err instanceof TooFar) return { status: "tooFar" };
+    throw err;
   }
-  const cap = shortest.base * MAX_DETOUR;
-  for (let i = 0; i <= MAX_HALVINGS; i++, safety /= 2) {
-    const r = findRoute(graph, { ...q, safety });
-    if (r && r.base <= cap) return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety };
+}
+
+// 状態: ok / snapFailedFrom / snapFailedTo / same / unreachable / outOfArea（side: from|to）/ tooFar。
+// ok と unreachable には stats（読んだ区画の数と大きさ）が付く。ルートの edges は store.graph の中の位置。
+// 区画が 404 でデータの版が替わっていたら、新しい版で 1 回だけ探し直す。
+export async function planRoutes(store, req, { longRoute = LONG_ROUTE } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await plan(store, req, longRoute);
+    } catch (err) {
+      if (err && err.name === "DataVersionChanged" && attempt === 0) continue;
+      throw err;
+    }
   }
-  return { status: "ok", shortest, safer: shortest, detourCapped: true, safetyUsed: 0 };
 }
 
 // 2 本のルートが同じ道順か（辺と向きの並びで比べる）
@@ -249,8 +312,7 @@ export function sameRoute(a, b) {
 }
 
 function shortestWeight(graph, route, categories) {
-  const w = weights(graph, categories);
   let s = 0;
-  for (const e of route.edges) s += w[e];
+  for (const e of route.edges) s += edgeWeight(graph, e, categories);
   return s;
 }

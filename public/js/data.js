@@ -1,4 +1,5 @@
-import { FORMAT_VERSION, DATA_BASE } from "./config.js";
+// データ形式 2 の読み込みと検証（形式の正は docs/data-format-v2.md）
+import { FORMAT_VERSION } from "./config.js";
 
 export class DataError extends Error {
   // key: strings.js のキー（dataLoadFailed / dataFormatUnsupported / dataCorrupt）
@@ -9,106 +10,112 @@ export class DataError extends Error {
   }
 }
 
-const EDGE_KEYS = ["from", "to", "len", "flags", "carKmh", "geomStart", "acc", "accStart"];
-
 function corrupt(detail) { throw new DataError("dataCorrupt", detail); }
 
-const isIndex = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isCount = (v) => Number.isInteger(v) && v >= 0;
 
-// 区切りの位置: 0 から始まり、減らず、最後が配列の長さを超えない
-function checkOffsets(starts, total, name) {
-  if (starts[0] !== 0) corrupt(name + " start");
-  for (let i = 1; i < starts.length; i++) {
-    if (!Number.isInteger(starts[i]) || starts[i] < starts[i - 1]) corrupt(name + " order");
-  }
-  if (starts[starts.length - 1] > total) corrupt(name + " range");
-}
-
-function checkVersion(obj, name) {
-  if (!obj || typeof obj !== "object") corrupt(name);
+// index.json を確かめる
+export function parseIndex(obj) {
+  if (!isObj(obj)) corrupt("index");
   if (obj.formatVersion !== FORMAT_VERSION) {
-    throw new DataError("dataFormatUnsupported", `${name} formatVersion=${obj.formatVersion}`);
+    throw new DataError("dataFormatUnsupported", `index formatVersion=${obj.formatVersion}`);
   }
+  // 区画のパスに入るので、数字だけを受け付ける
+  if (typeof obj.dataVersion !== "string" || !/^[0-9]{8,20}$/.test(obj.dataVersion)) corrupt("index dataVersion");
+  if (!Array.isArray(obj.years) || obj.years.length !== 2 || !obj.years.every(Number.isInteger)) corrupt("index years");
+  if (!(typeof obj.maxCarKmh === "number" && obj.maxCarKmh > 0)) corrupt("index maxCarKmh");
+  if (!isObj(obj.meshes)) corrupt("index meshes");
+  for (const [code, size] of Object.entries(obj.meshes)) {
+    if (!/^[0-9]{6}$/.test(code)) corrupt("index mesh code " + code);
+    if (!(Number.isInteger(size) && size > 0)) corrupt("index mesh size " + code);
+  }
+  return obj;
 }
 
-export function parseData({ meta, graph, accidents }) {
-  checkVersion(meta, "meta");
-  checkVersion(graph, "graph");
-  checkVersion(accidents, "accidents");
-  if (!Array.isArray(graph.nodes) || graph.nodes.length % 2) corrupt("nodes");
-  if (!Array.isArray(graph.geom) || graph.geom.length % 2) corrupt("geom");
-  if (!Array.isArray(graph.turnBans) || graph.turnBans.length % 2) corrupt("turnBans");
-  if (!Array.isArray(accidents.items)) corrupt("accidents.items");
-  const e = graph.edges;
-  if (!e) corrupt("edges");
-  for (const k of EDGE_KEYS) if (!Array.isArray(e[k])) corrupt("edges." + k);
-  const n = e.from.length;
-  for (const k of ["to", "len", "flags", "carKmh"]) {
-    if (e[k].length !== n) corrupt(`edges.${k} length`);
-  }
-  if (e.geomStart.length !== n + 1) corrupt("geomStart length");
-  if (e.accStart.length !== n + 1) corrupt("accStart length");
+const HEAD_BYTES = 44;
+const SECTION_COUNT = 20;
+// 区切りの順・型・長さ（見出しの数の名前。null はバイト列）
+const SECTIONS = [
+  ["nodeId", Float64Array, "nNodes"], ["nodeLat", Int32Array, "nNodes"], ["nodeLon", Int32Array, "nNodes"],
+  ["nodeSnap", Uint8Array, "nNodes"], ["edgeId", Float64Array, "nEdges"], ["edgeFrom", Uint32Array, "nEdges"],
+  ["edgeTo", Uint32Array, "nEdges"], ["edgeLen", Uint32Array, "nEdges"], ["edgeFlags", Uint8Array, "nEdges"],
+  ["edgeCarKmh", Uint8Array, "nEdges"], ["edgeGeomCount", Uint16Array, "nEdges"], ["geom", Uint8Array, null],
+  ["edgeAccCount", Uint16Array, "nEdges"], ["edgeAcc", null, "nAccLinks"], ["accId", Float64Array, "nAcc"],
+  ["accLat", Int32Array, "nAcc"], ["accLon", Int32Array, "nAcc"], ["accYyyymm", Uint32Array, "nAcc"],
+  ["accCatsSev", Uint8Array, "nAcc"], ["turnBans", Float64Array, "nTurnBans2"],
+];
+const COUNTS = ["nNodes", "nEdges", "nGeomPoints", "nAcc", "nAccLinks", "nTurnBans", "accIndexBytes"];
 
-  const nodeCount = graph.nodes.length / 2;
-  const nodeLat = new Float64Array(nodeCount);
-  const nodeLon = new Float64Array(nodeCount);
-  for (let i = 0; i < nodeCount; i++) {
-    nodeLat[i] = graph.nodes[2 * i] / 1e6;
-    nodeLon[i] = graph.nodes[2 * i + 1] / 1e6;
+// 区画ファイル（ArrayBuffer）を読む。expectCode を渡すと見出しの区画コードと照らす。
+// 戻り値: 区切りごとの型付き配列（buf をそのまま指す）と、
+//   geom: Int32Array（中間点の µ度。[lat, lon, ...]）、geomStart: Uint32Array（辺ごとの中間点の位置。nEdges+1）、
+//   accStart: Uint32Array（edgeAcc の中の位置。nEdges+1）
+export function decodeMesh(buf, expectCode) {
+  if (!(buf instanceof ArrayBuffer) || buf.byteLength < HEAD_BYTES) corrupt("mesh too short");
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, false) !== 0x414e5a4d) corrupt("mesh magic"); // "ANZM"
+  const version = dv.getUint32(4, true);
+  if (version !== FORMAT_VERSION) throw new DataError("dataFormatUnsupported", `mesh formatVersion=${version}`);
+  const code = String(dv.getUint32(8, true)).padStart(6, "0");
+  if (expectCode !== undefined && code !== expectCode) corrupt(`mesh code ${code} != ${expectCode}`);
+  const n = {};
+  COUNTS.forEach((k, i) => { n[k] = dv.getUint32(12 + 4 * i, true); });
+  n.nTurnBans2 = 2 * n.nTurnBans;
+  if (n.accIndexBytes !== 2 && n.accIndexBytes !== 4) corrupt("accIndexBytes");
+  if (dv.getUint32(40, true) !== SECTION_COUNT) corrupt("sectionCount");
+  if (buf.byteLength < HEAD_BYTES + 8 * SECTION_COUNT) corrupt("mesh too short");
+
+  const m = { code, nNodes: n.nNodes, nEdges: n.nEdges, nAcc: n.nAcc, nTurnBans: n.nTurnBans };
+  SECTIONS.forEach(([name, T, count], k) => {
+    const off = dv.getUint32(HEAD_BYTES + 8 * k, true);
+    const len = dv.getUint32(HEAD_BYTES + 8 * k + 4, true);
+    if (off % 8 || off + len > buf.byteLength) corrupt("section " + name);
+    const Ty = T || (n.accIndexBytes === 2 ? Uint16Array : Uint32Array);
+    if (len % Ty.BYTES_PER_ELEMENT) corrupt("section size " + name);
+    const arr = new Ty(buf, off, len / Ty.BYTES_PER_ELEMENT);
+    if (count && arr.length !== n[count]) corrupt("section length " + name);
+    m[name] = arr;
+  });
+
+  const { nNodes, nEdges, nAcc } = n;
+  const { edgeFrom, edgeTo, edgeGeomCount, edgeAccCount, edgeAcc, nodeLat, nodeLon } = m;
+  for (let i = 0; i < nEdges; i++) {
+    if (edgeFrom[i] >= nNodes || edgeTo[i] >= nNodes) corrupt("edge node index");
   }
-  const geom = new Float64Array(graph.geom.length);
-  for (let i = 0; i < geom.length; i++) geom[i] = graph.geom[i] / 1e6;
-  const turnBans = new Set();
-  for (let i = 0; i < graph.turnBans.length; i += 2) {
-    turnBans.add(graph.turnBans[i] + "," + graph.turnBans[i + 1]);
-  }
-  for (let i = 0; i < n; i++) {
-    if (!(e.from[i] >= 0 && e.from[i] < nodeCount && e.to[i] >= 0 && e.to[i] < nodeCount)) {
-      corrupt("edge node index");
+  const accStart = new Uint32Array(nEdges + 1);
+  for (let i = 0; i < nEdges; i++) accStart[i + 1] = accStart[i] + edgeAccCount[i];
+  if (accStart[nEdges] !== n.nAccLinks) corrupt("edgeAccCount sum");
+  for (let i = 0; i < edgeAcc.length; i++) if (edgeAcc[i] >= nAcc) corrupt("acc index");
+
+  // 形状: zigzag ＋ LEB128（32 ビットの演算は使わない）
+  const geomStart = new Uint32Array(nEdges + 1);
+  for (let i = 0; i < nEdges; i++) geomStart[i + 1] = geomStart[i] + edgeGeomCount[i];
+  if (geomStart[nEdges] !== n.nGeomPoints) corrupt("edgeGeomCount sum");
+  const src = m.geom;
+  const geom = new Int32Array(2 * n.nGeomPoints);
+  let pos = 0, w = 0;
+  const end = src.length;
+  const next = () => {
+    let z = 0, mul = 1, b;
+    do {
+      if (pos >= end || mul > 2 ** 35) corrupt("geom varint");
+      b = src[pos++];
+      z += (b & 0x7f) * mul;
+      mul *= 128;
+    } while (b & 0x80);
+    return z % 2 ? -(z + 1) / 2 : z / 2;
+  };
+  for (let i = 0; i < nEdges; i++) {
+    let lat = nodeLat[edgeFrom[i]], lon = nodeLon[edgeFrom[i]];
+    for (let k = 0; k < edgeGeomCount[i]; k++) {
+      lat += next(); lon += next();
+      geom[w++] = lat; geom[w++] = lon;
     }
   }
-  checkOffsets(e.geomStart, graph.geom.length, "geomStart");
-  checkOffsets(e.accStart, e.acc.length, "accStart");
-  const accCount = accidents.items.length;
-  for (const i of e.acc) if (!isIndex(i, accCount)) corrupt("acc index");
-  for (const i of graph.turnBans) if (!isIndex(i, n)) corrupt("turnBans edge index");
-  return {
-    meta,
-    nodeLat,
-    nodeLon,
-    edge: {
-      from: Int32Array.from(e.from),
-      to: Int32Array.from(e.to),
-      len: Float32Array.from(e.len),
-      flags: Int32Array.from(e.flags),
-      carKmh: Float32Array.from(e.carKmh),
-      geomStart: Int32Array.from(e.geomStart),
-      acc: Int32Array.from(e.acc),
-      accStart: Int32Array.from(e.accStart),
-    },
-    geom,
-    turnBans,
-    accidents: accidents.items,
-  };
-}
-
-async function fetchJson(fetchFn, name) {
-  let res;
-  try {
-    res = await fetchFn(DATA_BASE + name);
-  } catch (err) {
-    throw new DataError("dataLoadFailed", `${name}: ${err && err.message}`);
-  }
-  if (!res || !res.ok) throw new DataError("dataLoadFailed", `${name}: HTTP ${res && res.status}`);
-  try {
-    return await res.json();
-  } catch (err) {
-    throw new DataError("dataCorrupt", `${name}: invalid JSON`);
-  }
-}
-
-export async function loadData(fetchFn = fetch) {
-  const [meta, graph, accidents] = await Promise.all(
-    ["meta.json", "graph.json", "accidents.json"].map((n) => fetchJson(fetchFn, n)));
-  return parseData({ meta, graph, accidents });
+  if (pos !== end) corrupt("geom length");
+  m.geom = geom;
+  m.geomStart = geomStart;
+  m.accStart = accStart;
+  return m;
 }

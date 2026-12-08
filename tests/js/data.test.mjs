@@ -1,72 +1,123 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseData, loadData, DataError } from "../../public/js/data.js";
+import { readFileSync } from "node:fs";
+import { decodeMesh, parseIndex, DataError } from "../../public/js/data.js";
+import { encodeMesh } from "./meshkit.mjs";
 
-const meta = { formatVersion: 1, region: "t", bbox: [0, 0, 1, 1], years: [2019, 2025] };
-const graph = () => ({
-  formatVersion: 1,
-  nodes: [35000000, 139000000, 35000000, 139001000],
-  edges: { from: [0], to: [1], len: [90.5], flags: [1], carKmh: [0], geomStart: [0, 4], acc: [0], accStart: [0, 1] },
-  geom: [35000000, 139000000, 35000000, 139001000],
-  turnBans: [0, 0],
+// tools/build/meshout.py の encode_mesh で作ったもの（中身は下の値）
+const pyBin = () => {
+  const b = readFileSync(new URL("./fixtures/py-mesh.bin", import.meta.url));
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+};
+
+const isKey = (key) => (e) => e instanceof DataError && e.key === key;
+
+test("decodes a mesh written by the Python encoder", () => {
+  const m = decodeMesh(pyBin());
+  assert.equal(m.code, "523940");
+  assert.deepEqual([...m.nodeId], [11, 12, 9007199254740000]);
+  assert.deepEqual([...m.nodeLat], [35000000, 35000000, 35001000]);
+  assert.deepEqual([...m.nodeSnap], [7, 3, 0]);
+  assert.deepEqual([...m.edgeId], [5 * 4096, 5 * 4096 + 1, 2199023255551 * 4096 + 4095]);
+  assert.deepEqual([...m.edgeFrom], [0, 1, 2]);
+  assert.deepEqual([...m.edgeTo], [1, 2, 0]);
+  assert.deepEqual([...m.edgeLen], [912, 1113, 1500]);
+  assert.deepEqual([...m.edgeFlags], [31, 1, 11]);
+  assert.deepEqual([...m.edgeCarKmh], [36, 0, 60]);
+  // 中間点（µ度）。辺 i の点は geom[2*geomStart[i] ..]
+  assert.deepEqual([...m.geomStart], [0, 1, 1, 3]);
+  assert.deepEqual([...m.geom], [35000000, 139000500, 35000700, 138999000, 34999999, 139000001]);
+  assert.deepEqual([...m.accStart], [0, 2, 2, 3]);
+  assert.deepEqual([...m.edgeAcc], [0, 1, 1]);
+  assert.deepEqual([...m.accId], [20190000001, 20250000123]);
+  assert.deepEqual([...m.accYyyymm], [201901, 202512]);
+  assert.deepEqual([...m.accCatsSev], [0x11, 0x27]);
+  assert.deepEqual([...m.turnBans], [5 * 4096, 5 * 4096 + 1]);
 });
-const acc = { formatVersion: 1, items: [[35, 139, 202001, 1, 2]] };
 
-test("parses valid data", () => {
-  const g = parseData({ meta, graph: graph(), accidents: acc });
-  assert.equal(g.nodeLat[0], 35);
-  assert.equal(g.nodeLon[1], 139.001);
-  assert.ok(g.edge.len instanceof Float32Array);
-  assert.ok(g.turnBans.has("0,0"));
-  assert.equal(g.accidents.length, 1);
+const tiny = () => ({
+  code: "533946",
+  nodes: [{ id: 1, lat: 35680000, lon: 139760000, snap: 7 }, { id: 2, lat: 35681000, lon: 139760000, snap: 7 }],
+  edges: [{ id: 4096, from: 0, to: 1, len: 1112, flags: 31, carKmh: 40, geom: [[35680500, 139760100]], acc: [0] }],
+  accidents: [{ id: 20200000005, lat: 35680500, lon: 139760100, yyyymm: 202003, cats: 4, sev: 2 }],
+  turnBans: [],
 });
 
+test("decodes 4-byte accident indexes", () => {
+  const b = encodeMesh(tiny(), { accIndexBytes: 4 });
+  const m = decodeMesh(b.buffer);
+  assert.ok(m.edgeAcc instanceof Uint32Array);
+  assert.deepEqual([...m.edgeAcc], [0]);
+});
+
+// 見出し・区切りの表を書き換えて壊す
+function broken(edit, opts) {
+  const b = encodeMesh(tiny(), opts);
+  edit(new DataView(b.buffer), b);
+  return b.buffer;
+}
+const sec = (k) => 44 + 8 * k; // 区切り k の offset の位置
+
+test("rejects bad magic", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint8(0, 0x41 + 1))), isKey("dataCorrupt"));
+});
 test("rejects unknown formatVersion", () => {
-  assert.throws(
-    () => parseData({ meta, graph: { ...graph(), formatVersion: 2 }, accidents: acc }),
-    (e) => e instanceof DataError && e.key === "dataFormatUnsupported");
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint32(4, 3, true))), isKey("dataFormatUnsupported"));
+});
+test("rejects a truncated file", () => {
+  const b = encodeMesh(tiny());
+  assert.throws(() => decodeMesh(b.buffer.slice(0, b.byteLength - 8)), isKey("dataCorrupt"));
+  assert.throws(() => decodeMesh(b.buffer.slice(0, 20)), isKey("dataCorrupt"));
+});
+test("rejects section length not matching the header", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint32(12, 3, true))), isKey("dataCorrupt"));
+});
+test("rejects misaligned section", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint32(sec(0), dv.getUint32(sec(0), true) + 4, true))), isKey("dataCorrupt"));
+});
+test("rejects edge node index out of range", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint32(dv.getUint32(sec(6), true), 2, true))), isKey("dataCorrupt"));
+});
+test("rejects accident index out of range", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint16(dv.getUint32(sec(13), true), 1, true))), isKey("dataCorrupt"));
+});
+test("rejects geometry that does not end at the section end", () => {
+  // 中間点の数を 0 にすると、geom に読み残しが出る
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint16(dv.getUint32(sec(10), true), 0, true))), isKey("dataCorrupt"));
+});
+test("rejects wrong sectionCount", () => {
+  assert.throws(() => decodeMesh(broken((dv) => dv.setUint32(40, 19, true))), isKey("dataCorrupt"));
+});
+test("rejects a mesh code that does not match the requested one", () => {
+  assert.throws(() => decodeMesh(encodeMesh(tiny()).buffer, "533945"), isKey("dataCorrupt"));
+  assert.equal(decodeMesh(encodeMesh(tiny()).buffer, "533946").code, "533946");
 });
 
-test("rejects inconsistent lengths", () => {
-  const g = graph();
-  g.edges.accStart = [0];
-  assert.throws(() => parseData({ meta, graph: g, accidents: acc }),
-    (e) => e instanceof DataError && e.key === "dataCorrupt");
+const index = () => ({
+  formatVersion: 2, dataVersion: "20261208034827", builtAt: "2026-12-08T03:48:27Z", osmTimestamp: "",
+  years: [2019, 2025], sources: ["x"], snapMinComponent: 5000, maxCarKmh: 100, meshes: { "533946": 1234 },
 });
 
-const corruptCase = (name, edit) => test(`rejects ${name}`, () => {
-  const g = graph();
-  const a = structuredClone(acc);
-  edit(g, a);
-  assert.throws(() => parseData({ meta, graph: g, accidents: a }),
-    (e) => e instanceof DataError && e.key === "dataCorrupt");
+test("parses index.json", () => {
+  const ix = parseIndex(index());
+  assert.equal(ix.dataVersion, "20261208034827");
+  assert.equal(ix.meshes["533946"], 1234);
+  assert.equal(ix.maxCarKmh, 100);
 });
-
-corruptCase("acc index out of accidents range", (g) => { g.edges.acc = [1]; });
-corruptCase("negative acc index", (g) => { g.edges.acc = [-1]; });
-corruptCase("accStart not starting at 0", (g) => { g.edges.accStart = [1, 1]; });
-corruptCase("decreasing accStart", (g) => {
-  g.edges = { from: [0, 1], to: [1, 0], len: [1, 1], flags: [1, 1], carKmh: [0, 0],
-    geomStart: [0, 4, 8], acc: [0, 0], accStart: [0, 2, 1] };
-  g.geom = [...g.geom, ...g.geom];
+test("rejects index with unknown formatVersion", () => {
+  assert.throws(() => parseIndex({ ...index(), formatVersion: 1 }), isKey("dataFormatUnsupported"));
 });
-corruptCase("geomStart not starting at 0", (g) => { g.edges.geomStart = [2, 4]; });
-corruptCase("decreasing geomStart", (g) => {
-  g.edges = { from: [0, 1], to: [1, 0], len: [1, 1], flags: [1, 1], carKmh: [0, 0],
-    geomStart: [0, 4, 2], acc: [], accStart: [0, 0, 0] };
+const badIndex = (name, edit) => test(`rejects index with ${name}`, () => {
+  const ix = index();
+  edit(ix);
+  assert.throws(() => parseIndex(ix), isKey("dataCorrupt"));
 });
-corruptCase("turnBans edge index out of range", (g) => { g.turnBans = [0, 1]; });
-corruptCase("negative turnBans edge index", (g) => { g.turnBans = [-1, 0]; });
-
-test("rejects missing file", async () => {
-  const f = async () => ({ ok: false, status: 404 });
-  await assert.rejects(loadData(f), (e) => e instanceof DataError && e.key === "dataLoadFailed");
-});
-
-test("loadData fetches three files", async () => {
-  const urls = [];
-  const f = async (u) => { urls.push(u); const b = u.includes("meta") ? meta : u.includes("graph") ? graph() : acc; return { ok: true, json: async () => b }; };
-  const g = await loadData(f);
-  assert.equal(urls.length, 3);
-  assert.equal(g.meta.region, "t");
+badIndex("a dataVersion that is not digits", (ix) => { ix.dataVersion = "../x"; });
+badIndex("meshes that is not an object", (ix) => { ix.meshes = [1]; });
+badIndex("a mesh code that is not 6 digits", (ix) => { ix.meshes = { "5339": 1 }; });
+badIndex("a mesh size that is not a positive integer", (ix) => { ix.meshes = { "533946": -1 }; });
+badIndex("no maxCarKmh", (ix) => { delete ix.maxCarKmh; });
+badIndex("years not a pair", (ix) => { ix.years = [2019]; });
+test("rejects index that is not an object", () => {
+  assert.throws(() => parseIndex(null), isKey("dataCorrupt"));
 });

@@ -1,12 +1,7 @@
-import { FLAG } from "./config.js";
-
 const R = 6371008.8;
 const CELL = 0.002; // 度
-const MODE_MASK = {
-  foot: FLAG.FOOT,
-  bike: FLAG.BIKE_FWD | FLAG.BIKE_BWD,
-  car: FLAG.CAR_FWD | FLAG.CAR_BWD,
-};
+// 寄せる先の印（区画ファイルの nodeSnap）のビット
+const MODE_SNAP = { foot: 1, bike: 2, car: 4 };
 
 export function haversineM(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180;
@@ -20,55 +15,26 @@ export function haversineM(lat1, lon1, lat2, lon2) {
 const cellOf = (v) => Math.floor(v / CELL);
 const key = (cy, cx) => cy + "," + cx;
 
-export function buildNodeIndex(graph) {
+// nodes: 索引に入れる節点の位置（省略すると全部）
+export function buildNodeIndex(graph, nodes) {
   const cells = new Map();
-  const n = graph.nodeLat.length;
-  for (let i = 0; i < n; i++) {
+  const n = nodes ? nodes.length : (graph.nNodes ?? graph.nodeLat.length);
+  for (let j = 0; j < n; j++) {
+    const i = nodes ? nodes[j] : j;
     const k = key(cellOf(graph.nodeLat[i]), cellOf(graph.nodeLon[i]));
     const a = cells.get(k);
     if (a) a.push(i); else cells.set(k, [i]);
   }
-  return { cells, usable: new Map() };
+  return { cells };
 }
 
-// 手段ごとに「その手段の道でつながる最大のまとまり（連結成分）の点」の印を作って覚える。
-// 向きは問わない（一方通行も両向きの道として数える）。小さな島に寄せて
+// 寄せる先は、その手段の印（nodeSnap）がある節点だけ。印は作る工程が、手段ごとの
+// 大きな連結成分（節点数が snapMinComponent 以上）の節点に付ける。小さな島に寄せて
 // 「道が見つかりません」になるのを防ぐ。
-function usableMask(index, graph, mode) {
-  let m = index.usable.get(mode);
-  if (m) return m;
-  const bits = MODE_MASK[mode];
-  const n = graph.nodeLat.length;
-  const parent = new Int32Array(n);
-  for (let i = 0; i < n; i++) parent[i] = i;
-  const find = (x) => {
-    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-    return x;
-  };
-  const touched = new Uint8Array(n);
-  const { from, to, flags } = graph.edge;
-  for (let e = 0; e < from.length; e++) {
-    if (!(flags[e] & bits)) continue;
-    touched[from[e]] = 1; touched[to[e]] = 1;
-    const a = find(from[e]), b = find(to[e]);
-    if (a !== b) parent[a] = b;
-  }
-  const size = new Int32Array(n);
-  let root = -1;
-  for (let i = 0; i < n; i++) {
-    if (!touched[i]) continue;
-    const r = find(i);
-    if (++size[r] > (root >= 0 ? size[root] : 0)) root = r;
-  }
-  m = new Uint8Array(n);
-  if (root >= 0) for (let i = 0; i < n; i++) if (touched[i] && find(i) === root) m[i] = 1;
-  index.usable.set(mode, m);
-  return m;
-}
-
 export function nearestNode(index, graph, mode, lat, lon, maxM) {
-  if (!(mode in MODE_MASK)) throw new Error("unknown mode: " + mode);
-  const usable = usableMask(index, graph, mode);
+  const bit = MODE_SNAP[mode];
+  if (!bit) throw new Error("unknown mode: " + mode);
+  const snap = graph.nodeSnap;
   const cy = cellOf(lat), cx = cellOf(lon);
   const mPerDegLat = (Math.PI / 180) * R;
   const mPerDegLon = mPerDegLat * Math.cos(lat * Math.PI / 180);
@@ -84,7 +50,7 @@ export function nearestNode(index, graph, mode, lat, lon, maxM) {
         const a = index.cells.get(key(cy + dy, cx + dx));
         if (!a) continue;
         for (const i of a) {
-          if (!usable[i]) continue;
+          if (!(snap[i] & bit)) continue;
           const d = haversineM(lat, lon, graph.nodeLat[i], graph.nodeLon[i]);
           if (d < bestD) { bestD = d; best = i; }
         }
