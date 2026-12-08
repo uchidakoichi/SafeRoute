@@ -22,8 +22,7 @@ from .config import (
     AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
     YEARS,
 )
-from .mesh import mesh_code
-from .meshout import FORMAT_VERSION, LimitError, encode_mesh, iter_meshes, meshes_in_bbox, write_dataset
+from .meshout import FORMAT_VERSION, LimitError, encode_mesh, iter_meshes, meshes_in_bbox, write_dataset, written_mesh
 from .osm import build_graph
 from .places import build_places, write_places
 
@@ -166,7 +165,7 @@ def main(argv=None):
     # 読んだ範囲の事故をすべて結び付ける（出す区画の辺が、範囲の外の区画の事故も数えるように）
     edge_acc = attach(graph, accidents, ATTACH_RADIUS_M)
     attached_all = {ai for x in edge_acc for ai in x}
-    inside = [ai for ai, a in enumerate(accidents) if mesh_code(a["lat"], a["lon"]) in codes]
+    inside = [ai for ai, a in enumerate(accidents) if written_mesh(a["lat"], a["lon"]) in codes]
     in_acc = [accidents[ai] for ai in inside]
     in_attached = {k for k, ai in enumerate(inside) if ai in attached_all}
     links = sum(len(x) for x in edge_acc)
@@ -201,7 +200,7 @@ def main(argv=None):
     now = datetime.datetime.now(datetime.timezone.utc)
     index = {
         "formatVersion": FORMAT_VERSION,
-        "dataVersion": now.strftime("%Y%m%d%H%M"),
+        "dataVersion": now.strftime("%Y%m%d%H%M%S"),
         "builtAt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "osmTimestamp": osm_ts,
         "years": [YEARS[0], YEARS[-1]],
@@ -216,7 +215,7 @@ def main(argv=None):
     try:
         index = write_dataset(args.out, index, meshes, {"places.json": dumps(places)}, MAX_FILE_BYTES, MAX_FILES,
                               dumps)
-    except LimitError as e:
+    except (LimitError, FileExistsError) as e:
         _err(str(e))
         return 1
     print("出力: %s（版 %s）" % (args.out, index["dataVersion"]))

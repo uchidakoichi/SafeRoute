@@ -1,6 +1,7 @@
 import os
 import struct
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -8,13 +9,14 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.mesh import mesh_code  # noqa: E402
 from build.meshout import (  # noqa: E402
-    SECTIONS, SNAP_BIKE, SNAP_CAR, SNAP_FOOT, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_marks,
+    SECTIONS, SNAP_BIKE, SNAP_CAR, SNAP_FOOT, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_marks, write_dataset,
 )
 from build.osm import BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
 
 A = "523940"  # 35.0〜35.0833, 139.0〜139.125
 B = "523950"  # 35.0833〜35.1667
 EDGE = 35 + 5 / 60  # A と B の境の緯度
+JUST_B = 35.083334  # µ度で書いても B に入る、境のすぐ北
 
 
 def graph_with(nodes, ids, edges, bans=()):
@@ -65,7 +67,7 @@ class SnapMarksTest(unittest.TestCase):
 
 class BuildMeshesTest(unittest.TestCase):
     def setUp(self):
-        self.pts = [(35.05, 139.05), (35.06, 139.06), (35.10, 139.05), (EDGE, 139.07)]
+        self.pts = [(35.05, 139.05), (35.06, 139.06), (35.10, 139.05), (JUST_B, 139.07)]
         self.ids = [11, 12, 13, 14]
         p = self.pts
         self.g = graph_with(p, self.ids, [
@@ -94,7 +96,7 @@ class BuildMeshesTest(unittest.TestCase):
         self.assertEqual(meshes[B]["edges"]["id"], [101 * 4096 + 3, 102 * 4096])
         # 区画のファイルは、そこに入る辺の両端の節点をすべて持つ。辺は区画の中の位置で節点を指す
         self.assertEqual(meshes[B]["nodes"]["id"], [12, 13, 14])
-        self.assertEqual(meshes[B]["nodes"]["lat"], [35060000, 35100000, 35083333])
+        self.assertEqual(meshes[B]["nodes"]["lat"], [35060000, 35100000, 35083334])
         self.assertEqual(meshes[B]["edges"]["from"], [0, 0])
         self.assertEqual(meshes[B]["edges"]["to"], [1, 2])
 
@@ -150,6 +152,58 @@ class BuildMeshesTest(unittest.TestCase):
             self.build()
 
 
+class BorderTest(unittest.TestCase):
+    """家の区画は、ファイルに書く µ度（を 1e6 で割った値）で決める。端末はその値しか持たないため。"""
+
+    def test_home_uses_written_coordinates(self):
+        p = [(35.05, 139.05), (35.0833334, 139.06), (35.05, 139.1249996)]
+        self.assertEqual(mesh_code(*p[1]), B)            # 丸める前は B
+        self.assertEqual(mesh_code(35.083333, 139.06), A)  # 書く値では A
+        self.assertEqual(mesh_code(*p[2]), A)            # 丸める前は A
+        self.assertEqual(mesh_code(35.05, 139.125), "523941")  # 書く値では 523941
+        g = graph_with(p, [1, 2, 3], [edge(0, 1, p, id_=4096), edge(0, 2, p, id_=8192)])
+        meshes, _ = build_meshes(g, [], [[], []], {A, B, "523941"}, 1)
+        self.assertEqual(sorted(meshes), [A, "523941"])
+        self.assertEqual(meshes[A]["edges"]["id"], [4096, 8192])
+        self.assertEqual(meshes["523941"]["edges"]["id"], [8192])
+
+    def test_accident_home_uses_written_coordinates(self):
+        p = [(35.05, 139.05), (35.06, 139.05)]
+        g = graph_with(p, [1, 2], [edge(0, 1, p, id_=4096)])
+        acc = [{"id": 1, "lat": 35.0833334, "lon": 139.05, "yyyymm": 202001, "cats": 1, "severity": 2}]
+        meshes, _ = build_meshes(g, acc, [[]], {A, B}, 1)
+        self.assertEqual(meshes[A]["accidents"]["id"], [1])
+        self.assertNotIn(B, meshes)
+
+
+class TurnBanPlacementTest(unittest.TestCase):
+    def test_u_turn_on_crossing_edge_goes_to_both_meshes(self):
+        p = [(35.05, 139.05), (35.10, 139.05)]  # A と B
+        g = graph_with(p, [1, 2], [edge(0, 1, p, CAR_FWD | CAR_BWD, 30.0, 4096)], bans=[(0, 0)])
+        meshes, _ = build_meshes(g, [], [[]], {A, B}, 1)
+        self.assertEqual(meshes[A]["turnBans"], [(4096, 4096)])
+        self.assertEqual(meshes[B]["turnBans"], [(4096, 4096)])
+
+    def test_ban_goes_to_via_home_even_if_edge_reaches_other_mesh(self):
+        p = [(35.05, 139.05), (35.10, 139.05), (35.12, 139.05)]  # A、B（via）、B
+        g = graph_with(p, [1, 2, 3], [edge(0, 1, p, CAR_FWD, 30.0, 4096), edge(1, 2, p, CAR_FWD, 30.0, 8192)],
+                       bans=[(0, 1)])
+        meshes, _ = build_meshes(g, [], [[], []], {A, B}, 1)
+        self.assertEqual(meshes[B]["turnBans"], [(4096, 8192)])
+        self.assertEqual(meshes[A]["turnBans"], [])
+        self.assertEqual(meshes[B]["edges"]["id"], [4096, 8192])  # via の家を読めば両方の辺がそろう
+
+
+class WriteDatasetTest(unittest.TestCase):
+    def test_refuses_existing_version_directory(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "20261208120000"))
+            with self.assertRaises(FileExistsError):
+                write_dataset(d, {"dataVersion": "20261208120000"}, {A: b"x"}, {}, 100, 100, lambda o: b"{}")
+            self.assertEqual(os.listdir(os.path.join(d, "20261208120000")), [])
+            self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+
+
 def tiny_mesh(n_acc=1, links=None, geom=None):
     return {
         "code": A,
@@ -203,6 +257,10 @@ class EncodeTest(unittest.TestCase):
         buf = encode_mesh(m)
         off, ln = struct.unpack_from("<II", buf, 44 + 8 * [s[0] for s in SECTIONS].index("geom"))
         self.assertEqual(buf[off:off + ln], bytes([0x01, 0x80, 0x01]))
+
+    def test_accident_index_width_boundary(self):
+        self.assertEqual(self.roundtrip(tiny_mesh(n_acc=65536, links=[0, 65535]))["accIndexBytes"], 2)
+        self.assertEqual(self.roundtrip(tiny_mesh(n_acc=65537, links=[0, 65536]))["accIndexBytes"], 4)
 
     def test_wide_accident_index(self):
         counts = self.roundtrip(tiny_mesh(n_acc=70000, links=[0, 69999]))

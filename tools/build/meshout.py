@@ -3,7 +3,7 @@
 形式の正は docs/data-format-v2.md。encode_mesh と decode_mesh はその文書と同じにすること。
 
 決まり（設計 §6.1・§10）:
-- 節点の「家」の区画 = その座標が入る区画。
+- 節点の「家」の区画 = ファイルに書く座標（µ度 ÷ 1e6）が入る区画（written_mesh）。
 - 辺は、両端の節点の家の区画の両方に入る。区画のファイルは、そこに入る辺の両端の節点（番号・座標）をすべて持つ。
 - 右左折禁止は、つなぎ目（via）の節点の家の区画に入れる。辺は全国の番号で指す。
 - 区画の事故の表 = 地点がその区画に入る事故 ＋ その区画の辺が結び付く事故。辺からは表の中の位置で指す。
@@ -106,6 +106,11 @@ def _micro(v: float) -> int:
     return int(round(v * 1e6))
 
 
+def written_mesh(lat: float, lon: float) -> str:
+    """家の区画。ファイルに書く µ度 ÷ 1e6 で決める（端末はその値しか持たないので、区画の縁で食い違わないように）。"""
+    return mesh_code(_micro(lat) / 1e6, _micro(lon) / 1e6)
+
+
 def build_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], codes, min_component: int):
     """iter_meshes の結果を dict にまとめる。戻り値: ({code: 区画の dict}, stats)。"""
     stats = {}
@@ -124,7 +129,7 @@ def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], 
         if e.id < 0:
             raise ValueError("番号の無い辺があります（%d→%d）" % (graph.node_ids[e.a], graph.node_ids[e.b]))
     codes = set(codes)
-    home = [mesh_code(lat, lon) for lat, lon in graph.nodes]
+    home = [written_mesh(lat, lon) for lat, lon in graph.nodes]
     marks = snap_marks(graph, min_component)
 
     mesh_edges: Dict[str, List[int]] = {}
@@ -143,7 +148,7 @@ def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], 
 
     mesh_acc: Dict[str, List[int]] = {}
     for ai, a in enumerate(accidents):
-        c = mesh_code(a["lat"], a["lon"])
+        c = written_mesh(a["lat"], a["lon"])
         if c in codes:
             mesh_acc.setdefault(c, []).append(ai)
 
@@ -366,6 +371,9 @@ def write_dataset(out_dir: str, index: dict, meshes: Dict[str, bytes], extra: Di
 
     上限を超えるときは何も書かずに LimitError。書いた index（meshes = {code: バイト数}）を返す。
     """
+    version_dir = os.path.join(out_dir, index["dataVersion"])
+    if os.path.exists(version_dir):
+        raise FileExistsError("版の置き場所がもうあります（上書きしません）: %s" % version_dir)
     count = len(meshes) + len(extra) + 1
     if count > max_files:
         raise LimitError("ファイル数 %d が上限 %d を超えます" % (count, max_files))

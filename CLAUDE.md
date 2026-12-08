@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-藤沢市向けの静的 Web アプリ。最短ルートと、過去の人身事故を避けるルートを並べて出す。
+安全ナビ: 全国（離島を除く）向けの静的 Web アプリ。最短ルートと、過去の人身事故を避けるルートを並べて出す。データは約 10 km 四方の区画（標準地域メッシュの 2 次区画）に分けて必要な分だけ読む。いまは神奈川県で試している段階（設計は `docs/superpowers/specs/2026-12-08-anzennavi-national-design.md`）。
 
 ## コマンド
 
