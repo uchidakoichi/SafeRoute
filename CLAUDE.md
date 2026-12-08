@@ -13,7 +13,7 @@ python3 -m unittest discover -s tests/python     # Python のテスト
 node --test tests/js/router.test.mjs             # JS を 1 ファイルだけ
 python3 -m unittest tests.python.test_osm        # Python を 1 モジュールだけ
 python3 -m http.server 8765 -d public            # 手元で動かす
-npx wrangler deploy                              # Cloudflare へ出す（wrangler.jsonc。ユーザーのログインが要る）
+npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.pages.dev）へ出す（wrangler.jsonc。ユーザーのログインが要る）
 ```
 
 ## データの流れ
@@ -27,7 +27,7 @@ npx wrangler deploy                              # Cloudflare へ出す（wrangl
 - 自主基準の値（範囲・半径 20 m・重み・安全重視度・遠回り上限・道に寄せる 300 m・速さ）は設計者の判断。公式の根拠のある値と混ぜず、README の「自主基準」の表を一緒に直す。
 - Python は 3.9 の標準ライブラリだけ（`match` 文・`X | Y` 型注釈は使わない）。
 - JS はビルド工程なし・npm の依存なし。外部の部品は Leaflet だけ。
-- 1 ファイル 25 MiB 未満（Cloudflare の上限）。
+- 1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまで（Cloudflare Pages の上限）。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js` だけ。上げるときは `CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` が確かめる。
 - 使う人の位置も検索語も送らない。地名の検索は `places.json` を端末の中で引く（`places.js`）。外へ出るのは地図タイルの取得（国土地理院）だけ。
