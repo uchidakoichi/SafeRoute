@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DIR] [--refresh] [--places-only]
                                                  # 区画データ（formatVersion 2、区画は gzip の .bin.gz）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票 CSV は <作業の場所>/raw/npa/。--refresh は本票 CSV を取り直す、--places-only は places.json だけ）
                                                  # 作業の場所 = 環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる
-uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.15] [--out DIR] [--stage-only|--finish-only] [--in-process]
+uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.15] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
 tools/fetch_osm.sh kanto                         # Geofabrik の PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合）
 tools/deploy-data.sh [--stage]                   # <作業の場所>/data/ をデータ用の Pages（anzennavi-data）へ出す
@@ -31,6 +31,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 
 1. 地域（1 次区画、4 桁）ごとに、範囲を `--margin`（既定 `READ_MARGIN_DEG`）度広げて読み、`<作業の場所>/stage/<地域>/` に区画ファイル（gzip 前、`nodeComp` は 0）・家がその地域の節点の一覧・辺の一覧（地域の中だけの辺と、境の辺）・`meta.json`（形の版 `stageFormat`・時間・最大 RSS・読み方の値。版が違う途中のファイルは使わない）を書く。`--regions` は地域ごとに子プロセスで動かす（`--in-process` で同じプロセス。テストはこちら）。`--area` は `stage/area-<名前>/`。
 2. 全体（`regions.finish`）: 全地域の境の辺を番号で突き合わせ、両端・長さ・flags・速さ・結び付く事故が 1 つでも違う、または両端の家の地域を両方作っているのに片側の境の辺に無ければ止まる（終了コード 1、例を出す）。辺の一覧から手段ごとの成分を数え（`components.rank_components`、節点は `array` と二分探索で引く。全体の節点の番号 = 地域の名前の順 → nodeId の順）、区画ファイルに番号を入れて gzip し、`<out>/.<版>.part/` に書いてから版の置き場所へ移し、最後に `index.json`。
+- 結び付かなかった事故が全体の 1 割（`--unattached-limit`、既定 0.10）を超えると止まる。PBF の端の地域は隣の県の事故（道が無い）を含むので、関東の測定だけ上げた。全国の本番は既定のまま。地域ごとの都道府県コード別の内訳は `meta.json` の `unattachedByPref` と最後の表示にある。
 - 2 つの地域だけで作ると、その 2 つの間の境しか確かめられない（作らない地域へはみ出した辺の端は「地域の外」の節点として足す）。
 - `places.json` は `--area` のときだけ作る（`--regions` では作らない）。
 

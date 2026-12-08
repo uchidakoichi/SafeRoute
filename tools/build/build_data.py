@@ -129,6 +129,7 @@ def _report_unattached(accidents, attached, pref_codes):
         tot = sum(by.get(c, [0, 0])[1] for c in pref_codes)
         print("都道府県コード %s の中だけ: %d / %d 件（%.1f%%）" % (
             "・".join(pref_codes), un, tot, 100.0 * un / tot if tot else 0.0))
+    return by
 
 
 def _expand(box, m):
@@ -177,8 +178,9 @@ def run_stage(name, read_box, codes, pbf, raw_dir, stage_dir, margin, refresh, p
         total, len(in_attached), un, 100.0 * un / total if total else 0.0))
     print("事故と辺の結び付き（読んだ範囲全体） %d 本（1 件あたり平均 %.2f 本）" % (
         links, links / len(attached_all) if attached_all else 0.0))
-    _report_unattached(in_acc, in_attached, pref_codes)
+    by_pref = _report_unattached(in_acc, in_attached, pref_codes)
     meta = {
+        "unattachedByPref": by_pref,
         "name": name, "readBox": list(read_box), "graphEdges": len(graph.edges), "graphNodes": len(graph.nodes),
         "accInside": total, "accAttached": len(in_attached),
         "params": {"marginDeg": margin, "osmTimestamp": osm_ts, "years": [YEARS[0], YEARS[-1]],
@@ -222,6 +224,8 @@ def main(argv=None):
     ap.add_argument("--stage-only", action="store_true", help="地域ごとの工程だけ")
     ap.add_argument("--finish-only", action="store_true", help="全体の工程だけ（地域ごとの途中のファイルを使う）")
     ap.add_argument("--stage-region", help=argparse.SUPPRESS)  # 子プロセス用。--pbf は絞った PBF
+    ap.add_argument("--unattached-limit", type=float, default=0.10,
+                    help="結び付かなかった事故の割合の上限（既定 0.10）。PBF の端の地域が隣の県の事故を含む測定でだけ上げる")
     ap.add_argument("--refresh", action="store_true", help="本票 CSV を取り直す")
     ap.add_argument("--places-only", action="store_true", help="地名検索のデータ（places.json）だけを作り直す")
     args = ap.parse_args(argv)
@@ -324,8 +328,19 @@ def main(argv=None):
     un = total - sum(m["accAttached"] for m in metas)
     if len(metas) > 1:
         print("事故 出す区画の中（全地域）%d / 結び付かなかった %d（%.1f%%）" % (total, un, 100.0 * un / total if total else 0.0))
-    if unattached_exceeds(total, un):
-        _err("結び付かなかった事故が全体の 1 割を超えています（%.1f%%）" % (100.0 * un / total))
+    if len(metas) > 1:
+        agg = {}
+        for m in metas:
+            for c, (u, t) in (m.get("unattachedByPref") or {}).items():
+                a = agg.setdefault(c, [0, 0])
+                a[0] += u
+                a[1] += t
+        for c in sorted(agg, key=lambda c: (-agg[c][0], c)):
+            print("全地域 結び付かなかった事故 都道府県コード %s: %d / %d 件" % (c, agg[c][0], agg[c][1]))
+    if unattached_exceeds(total, un, args.unattached_limit):
+        _err("結び付かなかった事故が全体の %s を超えています（%.1f%%）" % (
+            "1 割" if args.unattached_limit == 0.10 else "%.0f%%" % (100.0 * args.unattached_limit),
+            100.0 * un / total))
         return 1
 
     extra = {}
