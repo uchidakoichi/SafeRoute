@@ -5,7 +5,7 @@ import { meshCode } from "../../public/js/mesh.js";
 import { FLAG, SEVERITY_WEIGHT, SPEED_KMH } from "../../public/js/config.js";
 
 // 全体の道路網の形（座標は µ度の整数、長さはデシメートル）:
-// { nodes: [{id, lat, lon, snap}], edges: [{id, a, b, len, flags, carKmh, geom:[[lat,lon]...], acc:[accId...]}],
+// { nodes: [{id, lat, lon, comp: [歩き, 自転車, 車]}], edges: [{id, a, b, len, flags, carKmh, geom:[[lat,lon]...], acc:[accId...]}],
 //   accidents: [{id, lat, lon, yyyymm, cats, sev}], turnBans: [[fromEdgeId, toEdgeId]] }
 
 const home = (lat, lon) => meshCode(lat / 1e6, lon / 1e6);
@@ -54,7 +54,7 @@ export function partition(net) {
 }
 
 const SECTIONS = [
-  ["nodeId", Float64Array], ["nodeLat", Int32Array], ["nodeLon", Int32Array], ["nodeSnap", Uint8Array],
+  ["nodeId", Float64Array], ["nodeLat", Int32Array], ["nodeLon", Int32Array], ["nodeComp", Uint8Array],
   ["edgeId", Float64Array], ["edgeFrom", Uint32Array], ["edgeTo", Uint32Array], ["edgeLen", Uint32Array],
   ["edgeFlags", Uint8Array], ["edgeCarKmh", Uint8Array], ["edgeGeomCount", Uint16Array], ["geom", Uint8Array],
   ["edgeAccCount", Uint16Array], ["edgeAcc", null], ["accId", Float64Array], ["accLat", Int32Array],
@@ -82,7 +82,7 @@ export function encodeMesh(m, opts = {}) {
   const accBytes = opts.accIndexBytes || (m.accidents.length <= 65536 ? 2 : 4);
   const data = {
     nodeId: m.nodes.map((n) => n.id), nodeLat: m.nodes.map((n) => n.lat), nodeLon: m.nodes.map((n) => n.lon),
-    nodeSnap: m.nodes.map((n) => n.snap), edgeId: m.edges.map((e) => e.id), edgeFrom: m.edges.map((e) => e.from),
+    nodeComp: m.nodes.flatMap((n) => n.comp || [0, 0, 0]), edgeId: m.edges.map((e) => e.id), edgeFrom: m.edges.map((e) => e.from),
     edgeTo: m.edges.map((e) => e.to), edgeLen: m.edges.map((e) => e.len), edgeFlags: m.edges.map((e) => e.flags),
     edgeCarKmh: m.edges.map((e) => e.carKmh), edgeGeomCount: m.edges.map((e) => (e.geom || []).length),
     geom, edgeAccCount: m.edges.map((e) => e.acc.length), edgeAcc: links,
@@ -135,25 +135,38 @@ export function fakeServer(meshes, { base = "https://d.example/", maxCarKmh = 36
   return { fetchFn, base, log };
 }
 
-// 寄せる先の印（meshout.snap_marks と同じ。向きを無視した連結成分の節点数 ≥ minComponent）
+// 寄せる先の成分の番号（meshout.snap_components と同じ）。手段ごとに 0 = 寄せない、1.. = 節点数 ≥ minComponent の
+// 成分を大きい順（同じなら節点の位置の小さい順）に並べた番号。歩きは向きを無視、自転車・車は一方通行を守った
+// 強連結成分（右左折禁止は見ない）。車は carKmh 0 の辺を除く。
 export function snapMarks(net, minComponent) {
   const idx = new Map(net.nodes.map((n, i) => [n.id, i]));
-  for (const n of net.nodes) n.snap = 0;
-  for (const [bit, mask] of [[1, FLAG.FOOT], [2, FLAG.BIKE_FWD | FLAG.BIKE_BWD], [4, FLAG.CAR_FWD | FLAG.CAR_BWD]]) {
-    const parent = net.nodes.map((_, i) => i);
-    const find = (x) => { while (parent[x] !== x) x = parent[x] = parent[parent[x]]; return x; };
-    const touched = new Set();
+  const n = net.nodes.length;
+  for (const x of net.nodes) x.comp = [0, 0, 0];
+  const modes = [[FLAG.FOOT, FLAG.FOOT, false], [FLAG.BIKE_FWD, FLAG.BIKE_BWD, false], [FLAG.CAR_FWD, FLAG.CAR_BWD, true]];
+  modes.forEach(([fwd, bwd, isCar], m) => {
+    const out = Array.from({ length: n }, () => []), inn = Array.from({ length: n }, () => []);
+    const touched = new Uint8Array(n);
     for (const e of net.edges) {
-      if (!(e.flags & mask)) continue;
+      if (isCar && !(e.carKmh > 0)) continue;
       const a = idx.get(e.a), b = idx.get(e.b);
-      touched.add(a); touched.add(b);
-      const ra = find(a), rb = find(b);
-      if (ra !== rb) parent[ra] = rb;
+      if (e.flags & fwd) { out[a].push(b); inn[b].push(a); touched[a] = touched[b] = 1; }
+      if (e.flags & bwd) { out[b].push(a); inn[a].push(b); touched[a] = touched[b] = 1; }
     }
-    const size = new Map();
-    for (const i of touched) size.set(find(i), (size.get(find(i)) || 0) + 1);
-    for (const i of touched) if (size.get(find(i)) >= minComponent) net.nodes[i].snap |= bit;
-  }
+    // Kosaraju（テストの道路網は小さいので再帰でよい）
+    const seen = new Uint8Array(n), order = [];
+    const dfs1 = (v) => { seen[v] = 1; for (const w of out[v]) if (!seen[w]) dfs1(w); order.push(v); };
+    for (let v = 0; v < n; v++) if (!seen[v]) dfs1(v);
+    const comp = new Int32Array(n).fill(-1);
+    let nc = 0;
+    const dfs2 = (v, c) => { comp[v] = c; for (const w of inn[v]) if (comp[w] < 0) dfs2(w, c); };
+    for (let k = n - 1; k >= 0; k--) if (comp[order[k]] < 0) dfs2(order[k], nc++);
+    const size = new Array(nc).fill(0), first = new Array(nc).fill(n);
+    for (let v = 0; v < n; v++) if (touched[v]) { size[comp[v]]++; first[comp[v]] = Math.min(first[comp[v]], v); }
+    const big = [...size.keys()].filter((c) => size[c] > 0 && size[c] >= minComponent)
+      .sort((x, y) => size[y] - size[x] || first[x] - first[y]);
+    const rank = new Map(big.map((c, k) => [c, k + 1]));
+    for (let v = 0; v < n; v++) if (touched[v]) net.nodes[v].comp[m] = rank.get(comp[v]) || 0;
+  });
   return net;
 }
 
@@ -262,7 +275,7 @@ export function gridNet(seed = 1) {
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       nodes.push({ id: id(r, c), lat: Math.round((lat0 + r * dLat + (R() - 0.5) * 0.002) * 1e6),
-        lon: Math.round((lon0 + c * dLon + (R() - 0.5) * 0.002) * 1e6), snap: 0 });
+        lon: Math.round((lon0 + c * dLon + (R() - 0.5) * 0.002) * 1e6) });
     }
   }
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -309,7 +322,7 @@ export function gridNet(seed = 1) {
     if (f.length) turnBans.push([e.id, f[Math.floor(R() * f.length)].id]);
   }
   // 遠くの小さな島（寄せる先にならない）
-  nodes.push({ id: 9000001, lat: 35050000, lon: 139300000, snap: 0 }, { id: 9000002, lat: 35050500, lon: 139300500, snap: 0 });
+  nodes.push({ id: 9000001, lat: 35050000, lon: 139300000 }, { id: 9000002, lat: 35050500, lon: 139300500 });
   edges.push({ id: 999999 * 4096, a: 9000001, b: 9000002, len: 800, flags: 31, carKmh: 30, geom: [], acc: [] });
   const net = { nodes, edges, accidents, turnBans };
   return snapMarks(net, 10);

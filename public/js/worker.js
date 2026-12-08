@@ -21,7 +21,7 @@ async function init() {
 
 async function plan(req) {
   const r = await planRoutes(store, req);
-  if (r.status !== "ok") return { status: r.status, side: r.side || null, stats: r.stats || null };
+  if (r.status !== "ok") return { status: r.status, side: r.side || null, reason: r.reason || null, stats: r.stats || null };
   const g = store.graph;
   const same = sameRoute(r.shortest, r.safer);
   const shortLL = routeLatLngs(g, r.shortest);
@@ -31,6 +31,7 @@ async function plan(req) {
     shortest: plain(r.shortest, shortLL),
     safer: plain(same ? r.shortest : r.safer, same ? shortLL : routeLatLngs(g, r.safer)),
     detourCapped: r.detourCapped,
+    saferTooFar: !!r.saferTooFar,
     safetyUsed: r.safetyUsed,
     stats: r.stats,
   };

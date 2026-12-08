@@ -18,7 +18,8 @@ const host = typeof location !== "undefined" && location ? location.hostname : "
 export const DATA_BASE = LOCAL_HOSTS.includes(host) ? "/data/" : "https://anzennavi-data.pages.dev/";
 // 経路の長さの上限（KansuiNavi NK-10 に合わせた自主基準）: 直線 alwaysKm までは必ず受け付ける。
 // 超えるときは直線 maxKm 以内かつ読む区画の大きさ（index.json の値）の合計が maxBytes 以内なら受け付ける。
-export const LONG_ROUTE = { alwaysKm: 40, maxKm: 112, maxBytes: 16700000 };
+// hardMaxBytes は距離によらない読む量の上限（自主基準）。超えたら探すのをやめる（遠すぎる）。
+export const LONG_ROUTE = { alwaysKm: 40, maxKm: 112, maxBytes: 16700000, hardMaxBytes: 128000000 };
 // 辺の flags（FWD は from→to）
 export const FLAG = { FOOT: 1, BIKE_FWD: 2, BIKE_BWD: 4, CAR_FWD: 8, CAR_BWD: 16 };
 // 事故の点を地図に出す最小の拡大（Leaflet の zoom）と、一度に読む区画の数の上限。自主基準

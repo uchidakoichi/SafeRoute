@@ -32,7 +32,7 @@ function emptyGraph() {
     nodeId: new Float64Array(0),
     nodeLat: new Float64Array(0), // 度（ファイルの µ度 ÷ 1e6）
     nodeLon: new Float64Array(0),
-    nodeSnap: new Uint8Array(0), // 寄せる先の印: 1 歩き・2 自転車・4 車
+    nodeComp: new Uint8Array(0), // 寄せる先の成分の番号（節点ごとに 歩き・自転車・車 の 3 つ。0 = 寄せない）
     nodeHome: new Int32Array(0), // 家の区画（コードを数にしたもの）
     nodeIndex: new Map(), // OSM の node ID → 位置
     // 隣接（つながる辺の連結リスト）。辺 e の枠 2e は始点側、2e+1 は終点側。
@@ -159,7 +159,7 @@ function merge(g, m) {
   g.nodeId = grow(g.nodeId, need);
   g.nodeLat = grow(g.nodeLat, need);
   g.nodeLon = grow(g.nodeLon, need);
-  g.nodeSnap = grow(g.nodeSnap, need);
+  g.nodeComp = grow(g.nodeComp, 3 * need);
   g.nodeHome = grow(g.nodeHome, need);
   g.adjHead = grow(g.adjHead, need, -1);
   for (let i = 0; i < m.nNodes; i++) {
@@ -173,7 +173,9 @@ function merge(g, m) {
       g.nodeId[x] = id;
       g.nodeLat[x] = lat;
       g.nodeLon[x] = lon;
-      g.nodeSnap[x] = m.nodeSnap[i];
+      g.nodeComp[3 * x] = m.nodeComp[3 * i];
+      g.nodeComp[3 * x + 1] = m.nodeComp[3 * i + 1];
+      g.nodeComp[3 * x + 2] = m.nodeComp[3 * i + 2];
       g.nodeHome[x] = Number(home);
       g.adjHead[x] = -1;
       let list = g.meshNodes.get(home);

@@ -1,7 +1,7 @@
 const R = 6371008.8;
 const CELL = 0.002; // 度
-// 寄せる先の印（区画ファイルの nodeSnap）のビット
-const MODE_SNAP = { foot: 1, bike: 2, car: 4 };
+// 寄せる先の成分の番号（区画ファイルの nodeComp）の、節点の中の位置
+const MODE_COMP = { foot: 0, bike: 1, car: 2 };
 
 export function haversineM(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180;
@@ -28,13 +28,14 @@ export function buildNodeIndex(graph, nodes) {
   return { cells };
 }
 
-// 寄せる先は、その手段の印（nodeSnap）がある節点だけ。印は作る工程が、手段ごとの
-// 大きな連結成分（節点数が snapMinComponent 以上）の節点に付ける。小さな島に寄せて
-// 「道が見つかりません」になるのを防ぐ。
-export function nearestNode(index, graph, mode, lat, lon, maxM) {
-  const bit = MODE_SNAP[mode];
-  if (!bit) throw new Error("unknown mode: " + mode);
-  const snap = graph.nodeSnap;
+// 寄せる先は、その手段の成分の番号（nodeComp）が 0 でない節点だけ。番号は作る工程が、手段ごとの
+// 大きな成分（節点数が snapMinComponent 以上。自転車・車は一方通行を守った強連結成分）に振る。
+// 小さな島や、一方通行で出られない節点に寄せて「道が見つかりません」になるのを防ぐ。
+// comp を渡すと、その番号の成分の節点だけを見る。戻り値の comp は寄せた節点の番号。
+export function nearestNode(index, graph, mode, lat, lon, maxM, comp = 0) {
+  const m = MODE_COMP[mode];
+  if (m === undefined) throw new Error("unknown mode: " + mode);
+  const nodeComp = graph.nodeComp;
   const cy = cellOf(lat), cx = cellOf(lon);
   const mPerDegLat = (Math.PI / 180) * R;
   const mPerDegLon = mPerDegLat * Math.cos(lat * Math.PI / 180);
@@ -50,14 +51,15 @@ export function nearestNode(index, graph, mode, lat, lon, maxM) {
         const a = index.cells.get(key(cy + dy, cx + dx));
         if (!a) continue;
         for (const i of a) {
-          if (!(snap[i] & bit)) continue;
+          const c = nodeComp[3 * i + m];
+          if (!c || (comp && c !== comp)) continue;
           const d = haversineM(lat, lon, graph.nodeLat[i], graph.nodeLon[i]);
           if (d < bestD) { bestD = d; best = i; }
         }
       }
     }
   }
-  return best >= 0 && bestD <= maxM ? { node: best, distM: bestD } : null;
+  return best >= 0 && bestD <= maxM ? { node: best, distM: bestD, comp: nodeComp[3 * best + m] } : null;
 }
 
 // ルート（辺と向きの並び）の線の座標 [[lat, lon], ...]。graph は MeshStore の graph

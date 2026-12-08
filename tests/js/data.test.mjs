@@ -17,7 +17,8 @@ test("decodes a mesh written by the Python encoder", () => {
   assert.equal(m.code, "523940");
   assert.deepEqual([...m.nodeId], [11, 12, 9007199254740000]);
   assert.deepEqual([...m.nodeLat], [35000000, 35000000, 35001000]);
-  assert.deepEqual([...m.nodeSnap], [7, 3, 0]);
+  // 寄せる先の成分の番号（節点ごとに 歩き・自転車・車）
+  assert.deepEqual([...m.nodeComp], [1, 2, 3, 4, 5, 0, 0, 0, 255]);
   assert.deepEqual([...m.edgeId], [5 * 4096, 5 * 4096 + 1, 2199023255551 * 4096 + 4095]);
   assert.deepEqual([...m.edgeFrom], [0, 1, 2]);
   assert.deepEqual([...m.edgeTo], [1, 2, 0]);
@@ -37,7 +38,7 @@ test("decodes a mesh written by the Python encoder", () => {
 
 const tiny = () => ({
   code: "533946",
-  nodes: [{ id: 1, lat: 35680000, lon: 139760000, snap: 7 }, { id: 2, lat: 35681000, lon: 139760000, snap: 7 }],
+  nodes: [{ id: 1, lat: 35680000, lon: 139760000, comp: [1, 1, 1] }, { id: 2, lat: 35681000, lon: 139760000, comp: [1, 1, 1] }],
   edges: [{ id: 4096, from: 0, to: 1, len: 1112, flags: 31, carKmh: 40, geom: [[35680500, 139760100]], acc: [0] }],
   accidents: [{ id: 20200000005, lat: 35680500, lon: 139760100, yyyymm: 202003, cats: 4, sev: 2 }],
   turnBans: [],

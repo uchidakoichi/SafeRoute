@@ -29,7 +29,7 @@ function smallNet(edit) {
     [34999700, 139000300], [35010000, 139010000], [35010000, 139011000]];
   const ends = [[0, 1], [1, 2], [0, 3], [3, 2], [4, 0], [4, 1], [5, 6]];
   const net = {
-    nodes: pt.map(([lat, lon], i) => ({ id: SMALL_IDS[i], lat, lon, snap: 0 })),
+    nodes: pt.map(([lat, lon], i) => ({ id: SMALL_IDS[i], lat, lon })),
     edges: ends.map(([a, b], k) => ({ id: (k + 1) * 4096, a: SMALL_IDS[a], b: SMALL_IDS[b],
       len: [1000, 1000, 1200, 1200, 800, 1000, 1000][k], flags: [31, 31, 31, 31, 11, 31, 31][k], carKmh: 36,
       geom: [], acc: [] })),
@@ -241,10 +241,11 @@ const routeCost = (net, mode, gidList, categories, safety) => {
 
 test("A* across meshes finds the same optimum as Dijkstra on the merged network", async () => {
   const R = rng(42);
-  const snapIds = (bit) => grid.nodes.filter((n) => n.snap & bit).map((n) => n.id);
+  // 寄せる先（成分 1）の節点どうし
+  const snapIds = (m) => grid.nodes.filter((n) => n.comp[m] === 1).map((n) => n.id);
   let crossing = 0, compared = 0;
-  for (const [mode, bit] of [["foot", 1], ["bike", 2], ["car", 4]]) {
-    const ids = snapIds(bit);
+  for (const [mode, m] of [["foot", 0], ["bike", 1], ["car", 2]]) {
+    const ids = snapIds(m);
     for (let k = 0; k < 12; k++) {
       // 毎回新しい store（読んである区画が違っても同じ答えになること）
       const { store } = await storeOf(grid, { maxCarKmh: 60 });
@@ -348,3 +349,117 @@ test("route stats report meshes and bytes used", async () => {
   assert.equal(res.stats.bytes, store.bytesRead);
 });
 
+
+// ---- 寄せる先の成分の番号と、読む量の上限 ----
+
+// 点を東西に並べた線の道路網（id は start から）。lon の配列で点を置く
+function line(net, startId, wayStart, lat, lons, flags = 31) {
+  lons.forEach((lon, i) => net.nodes.push({ id: startId + i, lat, lon }));
+  for (let i = 0; i + 1 < lons.length; i++) {
+    net.edges.push({ id: (wayStart + i) * 4096, a: startId + i, b: startId + i + 1,
+      len: Math.round(Math.abs(lons[i + 1] - lons[i]) * 0.0911), flags, carKmh: 36, geom: [], acc: [] });
+  }
+}
+const emptyNet = () => ({ nodes: [], edges: [], accidents: [], turnBans: [] });
+
+test("two big components: unreachable without searching, no extra meshes read", async () => {
+  // 成分 1: 出発地（523940）から西へ 523936・523935… と延びる長い線。成分 2: 目的地（523941）のそばの短い線
+  const net = emptyNet();
+  const west = [];
+  for (let lon = 139060000; lon >= 138700000; lon -= 10000) west.push(lon);
+  line(net, 1, 1, 35040000, west);
+  line(net, 1001, 1001, 35040000, [139200000, 139201000, 139202000]);
+  snapMarks(net, 3);
+  assert.deepEqual([net.nodes[0].comp[0], net.nodes.at(-1).comp[0]], [1, 2]);
+  const { store, srv } = await storeOf(net);
+  assert.ok(Object.keys(store.index.meshes).length >= 4);
+  const res = await planRoutes(store, { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 139.201 },
+    categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "unreachable");
+  assert.equal(res.reason, "disconnected");
+  assert.deepEqual([...new Set(srv.log.meshes)].sort(), ["523940", "523941"]);
+});
+
+test("destination snaps only to the origin's component", async () => {
+  // 目的地のすぐそば（約 10 m）に別の成分の線、少し離れて（約 100 m）出発地と同じ成分の線
+  const net = emptyNet();
+  line(net, 1, 1, 35040000, [139060000, 139070000, 139080000, 139090000]);
+  line(net, 101, 101, 35040900, [139080000, 139081000, 139082000]);       // 出発地の成分へつなぐ
+  net.edges.push({ id: 200 * 4096, a: 3, b: 101, len: 1000, flags: 31, carKmh: 36, geom: [], acc: [] });
+  line(net, 1001, 1001, 35040090, [139089000, 139090000, 139091000, 139092000, 139093000]); // 別の成分（4 点）
+  snapMarks(net, 3);
+  const { store } = await storeOf(net);
+  const res = await planRoutes(store, { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.0401, lon: 139.09 },
+    categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "ok");
+  const last = res.shortest.edges.at(-1);
+  const ids = [store.graph.nodeId[store.graph.edge.from[last]], store.graph.nodeId[store.graph.edge.to[last]]];
+  assert.ok(ids.includes(4), ids.join(","));
+});
+
+test("car never snaps to a one-way trap node", async () => {
+  // 両向きの輪 1-2-3-4 と、輪から一方通行で入るだけの 5（出発地はそのすぐ上）
+  const net = emptyNet();
+  const pts = [[35040000, 139060000], [35040000, 139070000], [35050000, 139070000], [35050000, 139060000], [35040200, 139060500]];
+  pts.forEach(([lat, lon], i) => net.nodes.push({ id: i + 1, lat, lon }));
+  [[1, 2], [2, 3], [3, 4], [4, 1]].forEach(([a, b], k) =>
+    net.edges.push({ id: (k + 1) * 4096, a, b, len: 9000, flags: 31, carKmh: 36, geom: [], acc: [] }));
+  net.edges.push({ id: 9 * 4096, a: 1, b: 5, len: 600, flags: 1 | 2 | 8, carKmh: 36, geom: [], acc: [] }); // 車は 1→5 だけ
+  snapMarks(net, 3);
+  assert.equal(net.nodes[4].comp[2], 0);
+  assert.equal(net.nodes[4].comp[0], 1);
+  const { store } = await storeOf(net);
+  // 出発地は 5 から約 9 m、1 から約 60 m
+  const res = await planRoutes(store, { mode: "car", from: { lat: 35.0402, lon: 139.0606 }, to: { lat: 35.05, lon: 139.07 },
+    categories: ALL, safetyLevel: "mid" });
+  assert.equal(res.status, "ok");
+  const e0 = res.shortest.edges[0];
+  const start = res.shortest.dirs[0] === 1 ? store.graph.edge.from[e0] : store.graph.edge.to[e0];
+  assert.equal(store.graph.nodeId[start], 1);
+  // 歩きなら 5 に寄せる（歩きは向きを無視）
+  const foot = await planRoutes(store, { mode: "foot", from: { lat: 35.0402, lon: 139.0606 }, to: { lat: 35.05, lon: 139.07 },
+    categories: ALL, safetyLevel: "mid" });
+  const f0 = foot.shortest.edges[0];
+  assert.equal(store.graph.nodeId[foot.shortest.dirs[0] === 1 ? store.graph.edge.from[f0] : store.graph.edge.to[f0]], 5);
+});
+
+test("hard read cap applies within the always-accepted distance", async () => {
+  const net = emptyNet();
+  const lons = [];
+  for (let lon = 139060000; lon >= 138800000; lon -= 10000) lons.push(lon);
+  line(net, 1, 1, 35040000, lons);
+  snapMarks(net, 3);
+  const { store } = await storeOf(net);
+  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: "mid" };
+  const total = Object.values(store.index.meshes).reduce((x, y) => x + y, 0);
+  const ok = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: total } });
+  assert.equal(ok.status, "ok");
+  const store2 = (await storeOf(net)).store;
+  const far = await planRoutes(store2, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: total - 1 } });
+  assert.equal(far.status, "tooFar");
+});
+
+test("safer search hitting the read cap keeps the shortest", async () => {
+  // O-M-D（523940、事故が多い）と、北の区画 523950 を回る遠回り O-N1-N2-D
+  const net = emptyNet();
+  const pts = { O: [35075000, 139050000], M: [35075000, 139060000], D: [35075000, 139070000],
+    N1: [35090000, 139050000], N2: [35090000, 139070000] };
+  const id = { O: 1, M: 2, D: 3, N1: 4, N2: 5 };
+  for (const k of Object.keys(pts)) net.nodes.push({ id: id[k], lat: pts[k][0], lon: pts[k][1] });
+  const add = (a, b, len, k) => net.edges.push({ id: k * 4096, a: id[a], b: id[b], len, flags: 31, carKmh: 36, geom: [], acc: [] });
+  add("O", "M", 9100, 1); add("M", "D", 9100, 2); add("O", "N1", 16700, 3); add("N1", "N2", 18200, 4); add("N2", "D", 16700, 5);
+  for (let i = 0; i < 40; i++) {
+    const aid = 20210000001 + i;
+    net.accidents.push({ id: aid, lat: 35075000, lon: 139055000, yyyymm: 202101, cats: 7, sev: 1 });
+    net.edges[0].acc.push(aid); net.edges[1].acc.push(aid);
+  }
+  snapMarks(net, 3);
+  const { store } = await storeOf(net);
+  assert.ok(store.has("523950"));
+  const req = { mode: "foot", from: { lat: 35.075, lon: 139.05 }, to: { lat: 35.075, lon: 139.07 }, categories: ALL, safetyLevel: "mid" };
+  const res = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: store.size("523940") } });
+  assert.equal(res.status, "ok");
+  assert.equal(res.saferTooFar, true);
+  assert.equal(res.safer, res.shortest);
+  assert.deepEqual(ks(store, res.shortest), [0, 1]);
+});

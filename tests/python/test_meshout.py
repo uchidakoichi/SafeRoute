@@ -9,9 +9,9 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.mesh import mesh_code  # noqa: E402
 from build.meshout import (  # noqa: E402
-    SECTIONS, SNAP_BIKE, SNAP_CAR, SNAP_FOOT, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_marks, write_dataset,
+    SECTIONS, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_components, write_dataset,
 )
-from build.osm import BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
+from build.osm import BIKE_BWD, BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
 
 A = "523940"  # 35.0〜35.0833, 139.0〜139.125
 B = "523950"  # 35.0833〜35.1667
@@ -44,25 +44,82 @@ class MeshesInBboxTest(unittest.TestCase):
         self.assertEqual(codes, [A, "523941"])
 
 
-class SnapMarksTest(unittest.TestCase):
+class SnapComponentsTest(unittest.TestCase):
+    """寄せる先の成分の番号: 手段ごとに 0 = 寄せない、1.. = 大きな成分の大きい順の番号。"""
+
+    def comps(self, g, min_component):
+        foot, bike, car = snap_components(g, min_component)
+        return [list(foot), list(bike), list(car)]
+
     def test_components_per_mode_and_threshold(self):
         pts = [(35.0 + i * 0.001, 139.0) for i in range(6)]
         g = graph_with(pts, range(1, 7), [
-            edge(0, 1, pts, FOOT | BIKE_FWD),
+            edge(0, 1, pts, FOOT | BIKE_FWD | BIKE_BWD),
             edge(1, 2, pts, FOOT),
             edge(3, 4, pts, FOOT),          # 2 点の島
             edge(4, 5, pts, CAR_FWD | CAR_BWD, 30.0),
         ])
-        m = snap_marks(g, 3)
-        self.assertEqual(m, [SNAP_FOOT, SNAP_FOOT, SNAP_FOOT, 0, 0, 0])
-        m = snap_marks(g, 2)
-        self.assertEqual(m, [SNAP_FOOT | SNAP_BIKE, SNAP_FOOT | SNAP_BIKE, SNAP_FOOT, SNAP_FOOT,
-                             SNAP_FOOT | SNAP_CAR, SNAP_CAR])
+        self.assertEqual(self.comps(g, 3), [[1, 1, 1, 0, 0, 0], [0] * 6, [0] * 6])
+        # 大きい順に番号を振る（歩き: {0,1,2} が 1、{3,4} が 2）
+        self.assertEqual(self.comps(g, 2), [[1, 1, 1, 2, 2, 0], [1, 1, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1]])
 
-    def test_one_way_counts_both_ways(self):
+    def test_rank_is_by_size(self):
+        pts = [(35.0 + i * 0.001, 139.0) for i in range(7)]
+        g = graph_with(pts, range(1, 8), [
+            edge(0, 1, pts), edge(1, 2, pts),                   # 3 点
+            edge(3, 4, pts), edge(4, 5, pts), edge(5, 6, pts),  # 4 点（後ろにあるが大きい）
+        ])
+        self.assertEqual(self.comps(g, 3)[0], [2, 2, 2, 1, 1, 1, 1])
+
+    def test_car_one_way_trap_is_not_a_target(self):
+        # 一方通行の輪 0→1→2→0 と、輪から入るだけで出られない 3（2→3）
+        pts = [(35.0, 139.0), (35.0, 139.001), (35.001, 139.001), (35.002, 139.002)]
+        g = graph_with(pts, [1, 2, 3, 4], [
+            edge(0, 1, pts, FOOT | CAR_FWD, 30.0), edge(2, 1, pts, FOOT | CAR_BWD, 30.0),
+            edge(2, 0, pts, FOOT | CAR_FWD, 30.0), edge(2, 3, pts, FOOT | CAR_FWD, 30.0),
+        ])
+        foot, bike, car = self.comps(g, 3)
+        self.assertEqual(car, [1, 1, 1, 0])
+        self.assertEqual(foot, [1, 1, 1, 1])  # 歩きは向きを無視
+
+    def test_car_entry_only_node_is_not_a_target(self):
+        # 3 から輪へ入れるが、戻れない（3→0）
+        pts = [(35.0, 139.0), (35.0, 139.001), (35.001, 139.001), (35.002, 139.002)]
+        g = graph_with(pts, [1, 2, 3, 4], [
+            edge(0, 1, pts, CAR_FWD, 30.0), edge(1, 2, pts, CAR_FWD, 30.0),
+            edge(2, 0, pts, CAR_FWD, 30.0), edge(3, 0, pts, CAR_FWD, 30.0),
+        ])
+        self.assertEqual(self.comps(g, 3)[2], [1, 1, 1, 0])
+
+    def test_bike_follows_one_way(self):
+        pts = [(35.0, 139.0), (35.0, 139.001), (35.001, 139.001)]
+        g = graph_with(pts, [1, 2, 3], [edge(0, 1, pts, BIKE_FWD), edge(1, 2, pts, BIKE_FWD),
+                                         edge(2, 0, pts, BIKE_FWD)])
+        self.assertEqual(self.comps(g, 3)[1], [1, 1, 1])
+        g.edges[2].flags = BIKE_BWD  # 0→2 になり、輪が切れる
+        self.assertEqual(self.comps(g, 2)[1], [0, 0, 0])
+
+    def test_car_edge_with_zero_speed_is_impassable(self):
         pts = [(35.0, 139.0), (35.0, 139.001), (35.0, 139.002)]
-        g = graph_with(pts, [1, 2, 3], [edge(0, 1, pts, CAR_FWD, 30.0), edge(2, 1, pts, CAR_BWD, 30.0)])
-        self.assertEqual(snap_marks(g, 3), [SNAP_CAR] * 3)
+        both = CAR_FWD | CAR_BWD
+        g = graph_with(pts, [1, 2, 3], [edge(0, 1, pts, both, 30.0), edge(1, 2, pts, both, 0.4)])
+        self.assertEqual(self.comps(g, 3)[2], [0, 0, 0])  # 0.4 km/h は 0 に丸まる（端末は通れないとみなす）
+        g.edges[1].car_kmh = 0.6
+        self.assertEqual(self.comps(g, 3)[2], [1, 1, 1])
+
+    def test_long_cycle_does_not_recurse(self):
+        n = 100_000
+        pts = [(35.0, 139.0)] * n
+        g = graph_with(pts, range(1, n + 1), [edge(i, (i + 1) % n, pts, CAR_FWD, 30.0) for i in range(n)])
+        self.assertEqual(set(self.comps(g, 5000)[2]), {1})
+
+    def test_too_many_big_components_stops(self):
+        def pairs(k):
+            pts = [(35.0, 139.0)] * (2 * k)
+            return graph_with(pts, range(1, 2 * k + 1), [edge(2 * i, 2 * i + 1, pts) for i in range(k)])
+        self.assertEqual(max(self.comps(pairs(255), 2)[0]), 255)  # 1 バイトに入るのは 255 まで
+        with self.assertRaises(ValueError):
+            self.comps(pairs(256), 2)
 
 
 class BuildMeshesTest(unittest.TestCase):
@@ -106,8 +163,8 @@ class BuildMeshesTest(unittest.TestCase):
         self.assertEqual(a["code"], A)
         self.assertEqual(a["nodes"]["id"], [11, 12, 13, 14])
         self.assertEqual(a["nodes"]["lon"][:2], [139050000, 139060000])
-        self.assertEqual(a["nodes"]["snap"], [SNAP_FOOT | SNAP_CAR, SNAP_FOOT | SNAP_CAR, SNAP_FOOT,
-                                              SNAP_FOOT | SNAP_CAR])
+        # 成分の番号（歩き, 自転車, 車）。車: 0→1 は一方通行なので {12, 14} が 1、{11} が 2、13 は車の道なし
+        self.assertEqual(a["nodes"]["comp"], [(1, 0, 2), (1, 0, 1), (1, 0, 0), (1, 0, 1)])
         e = a["edges"]
         self.assertEqual(e["from"], [0, 1, 1])
         self.assertEqual(e["to"], [1, 2, 3])
@@ -144,7 +201,7 @@ class BuildMeshesTest(unittest.TestCase):
 
     def test_snap_threshold_applies(self):
         meshes, _ = self.build(min_component=5)
-        self.assertEqual(meshes[A]["nodes"]["snap"], [0, 0, 0, 0])
+        self.assertEqual(meshes[A]["nodes"]["comp"], [(0, 0, 0)] * 4)
 
     def test_unset_edge_id_stops(self):
         self.g.edges[2].id = -1
@@ -207,7 +264,7 @@ class WriteDatasetTest(unittest.TestCase):
 def tiny_mesh(n_acc=1, links=None, geom=None):
     return {
         "code": A,
-        "nodes": {"id": [5, 2 ** 40 + 7], "lat": [35050000, 35060000], "lon": [139050000, -1], "snap": [7, 0]},
+        "nodes": {"id": [5, 2 ** 40 + 7], "lat": [35050000, 35060000], "lon": [139050000, -1], "comp": [(1, 2, 255), (0, 0, 0)]},
         "edges": {"id": [(2 ** 38) * 4096 + 4095], "from": [0], "to": [1], "len": [4294967295], "flags": [31],
                   "carKmh": [255], "geom": [geom if geom is not None else []],
                   "acc": [links if links is not None else [0]]},

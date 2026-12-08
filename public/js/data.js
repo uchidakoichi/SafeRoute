@@ -38,7 +38,7 @@ const SECTION_COUNT = 20;
 // 区切りの順・型・長さ（見出しの数の名前。null はバイト列）
 const SECTIONS = [
   ["nodeId", Float64Array, "nNodes"], ["nodeLat", Int32Array, "nNodes"], ["nodeLon", Int32Array, "nNodes"],
-  ["nodeSnap", Uint8Array, "nNodes"], ["edgeId", Float64Array, "nEdges"], ["edgeFrom", Uint32Array, "nEdges"],
+  ["nodeComp", Uint8Array, "nNodes3"], ["edgeId", Float64Array, "nEdges"], ["edgeFrom", Uint32Array, "nEdges"],
   ["edgeTo", Uint32Array, "nEdges"], ["edgeLen", Uint32Array, "nEdges"], ["edgeFlags", Uint8Array, "nEdges"],
   ["edgeCarKmh", Uint8Array, "nEdges"], ["edgeGeomCount", Uint16Array, "nEdges"], ["geom", Uint8Array, null],
   ["edgeAccCount", Uint16Array, "nEdges"], ["edgeAcc", null, "nAccLinks"], ["accId", Float64Array, "nAcc"],
@@ -62,6 +62,7 @@ export function decodeMesh(buf, expectCode) {
   const n = {};
   COUNTS.forEach((k, i) => { n[k] = dv.getUint32(12 + 4 * i, true); });
   n.nTurnBans2 = 2 * n.nTurnBans;
+  n.nNodes3 = 3 * n.nNodes;
   if (n.accIndexBytes !== 2 && n.accIndexBytes !== 4) corrupt("accIndexBytes");
   if (dv.getUint32(40, true) !== SECTION_COUNT) corrupt("sectionCount");
   if (buf.byteLength < HEAD_BYTES + 8 * SECTION_COUNT) corrupt("mesh too short");

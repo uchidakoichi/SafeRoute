@@ -58,7 +58,7 @@ test("merging every mesh gives the whole network once", async () => {
   const n0 = net.nodes[0];
   const i0 = g.nodeIndex.get(n0.id);
   assert.equal(g.nodeLat[i0], n0.lat / 1e6);
-  assert.equal(g.nodeSnap[i0], n0.snap);
+  assert.deepEqual([...g.nodeComp.subarray(3 * i0, 3 * i0 + 3)], n0.comp);
   // 右左折禁止（全国の辺の番号）
   let bans = 0;
   for (const s of g.turnBans.values()) bans += s.size;
@@ -156,7 +156,7 @@ test("a mesh whose header names another mesh is dataCorrupt", async () => {
 test("same edge in two meshes keeps one copy and its accident links", async () => {
   // 境をまたぐ辺 1 本、両端の区画は別
   const m = {
-    nodes: [{ id: 1, lat: 34999000, lon: 139000000, snap: 7 }, { id: 2, lat: 35001000, lon: 139000000, snap: 7 }],
+    nodes: [{ id: 1, lat: 34999000, lon: 139000000, comp: [1, 1, 1] }, { id: 2, lat: 35001000, lon: 139000000, comp: [1, 1, 1] }],
     edges: [{ id: 8192, a: 1, b: 2, len: 2300, flags: 31, carKmh: 40, geom: [], acc: [20200000001] }],
     accidents: [{ id: 20200000001, lat: 35000500, lon: 139000000, yyyymm: 202001, cats: 1, sev: 2 }],
     turnBans: [],

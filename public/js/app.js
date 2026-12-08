@@ -383,6 +383,7 @@ function showResult(r) {
       : r.status === "same" ? S.same
       : r.status === "outOfArea" ? S.outOfArea[r.side === "to" ? "to" : "from"]
       : r.status === "tooFar" ? S.tooFar
+      : r.reason === "disconnected" ? S.disconnected(mode)
       : S.unreachable;
     setStatus(text);
     return;
@@ -397,6 +398,7 @@ function showResult(r) {
   setMapStatus(same ? S.mapSummarySame(r.shortest) : S.mapSummary(r.shortest, safer));
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
+  else if (r.saferTooFar) addNote(S.saferTooFar);
   else if (r.detourCapped) addNote(S.detourCapped);
   else {
     if (r.safetyUsed < SAFETY_LEVELS[s.safetyLevel]) addNote(S.safetyWeakened);

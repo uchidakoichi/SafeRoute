@@ -228,8 +228,9 @@ export async function findRoute(store, { mode, fromNode, toNode, categories, saf
 // 状態 s = 2*辺 + 向き（0: from→to、1: to→from）。s の行き先の節点
 const toHead = (g, s) => (s & 1 ? g.edge.from[s >> 1] : g.edge.to[s >> 1]);
 
-// 点を道に寄せる: その点の区画と 300 m 以内に掛かる区画を読み、印のある節点のうち最も近いもの
-async function snap(store, budget, mode, p) {
+// 点を道に寄せる: その点の区画と 300 m 以内に掛かる区画を読み、寄せる先の成分の節点のうち最も近いもの。
+// comp を渡すと、その番号の成分の節点だけ
+async function snap(store, budget, mode, p, comp = 0) {
   const codes = meshesAround(p.lat, p.lon, SNAP_MAX_M).filter((c) => store.has(c));
   const g = store.graph;
   for (const c of codes) await need(store, budget, c);
@@ -239,7 +240,7 @@ async function snap(store, budget, mode, p) {
   for (const code of codes) {
     let idx = c.snapIndex.get(code);
     if (!idx) c.snapIndex.set(code, (idx = buildNodeIndex(g, g.meshNodes.get(code) || [])));
-    const r = nearestNode(idx, g, mode, p.lat, p.lon, SNAP_MAX_M);
+    const r = nearestNode(idx, g, mode, p.lat, p.lon, SNAP_MAX_M, comp);
     if (r && (!best || r.distM < best.distM)) best = r;
   }
   return best;
@@ -251,40 +252,57 @@ async function plan(store, { mode, from, to, categories, safetyLevel }, longRout
   if (!store.has(meshCode(to.lat, to.lon))) return { status: "outOfArea", side: "to" };
   const straightM = haversineM(from.lat, from.lon, to.lat, to.lon);
   if (straightM > longRoute.maxKm * 1000) return { status: "tooFar" };
-  // 直線 alwaysKm までは必ず受け付ける。超えるときは読む量の上限を掛ける
+  // 直線 alwaysKm までは必ず受け付ける。超えるときは読む量の上限 maxBytes を掛ける。
+  // hardMaxBytes は距離によらない上限（つながらない 2 点などで、読み続けないため）
+  const hard = longRoute.hardMaxBytes ?? Infinity;
   const budget = { codes: new Set(), bytes: 0, meshes: 0,
-    limit: straightM > longRoute.alwaysKm * 1000 ? longRoute.maxBytes : Infinity };
+    limit: straightM > longRoute.alwaysKm * 1000 ? Math.min(longRoute.maxBytes, hard) : hard };
+  const stats = () => ({ meshes: budget.meshes, bytes: budget.bytes });
+  let shortest;
+  let q;
   try {
     const a = await snap(store, budget, mode, from);
     if (!a) return { status: "snapFailedFrom" };
-    const b = await snap(store, budget, mode, to);
-    if (!b) return { status: "snapFailedTo" };
+    // 目的地は、出発地と同じ成分の節点にだけ寄せる
+    const b = await snap(store, budget, mode, to, a.comp);
+    if (!b) {
+      // 寄せられる道はあるが、出発地と別の成分（島どうしなど）: 探さずに「つながっていない」
+      if (await snap(store, budget, mode, to)) return { status: "unreachable", reason: "disconnected", stats: stats() };
+      return { status: "snapFailedTo" };
+    }
     if (a.node === b.node) return { status: "same" };
 
-    const q = { mode, fromNode: a.node, toNode: b.node, categories };
-    const stats = () => ({ meshes: budget.meshes, bytes: budget.bytes });
-    const shortest = await findRoute(store, { ...q, safety: 0 }, budget);
+    q = { mode, fromNode: a.node, toNode: b.node, categories };
+    shortest = await findRoute(store, { ...q, safety: 0 }, budget);
     if (!shortest) return { status: "unreachable", stats: stats() };
-
-    let safety = SAFETY_LEVELS[safetyLevel] ?? SAFETY_LEVELS[DEFAULT_SAFETY];
-    // 種類なし・最短に事故なし → 重みを付けても最短が最良
-    if (!categories || shortestWeight(store.graph, shortest, categories) === 0) {
-      return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
-    }
-    const cap = shortest.base * MAX_DETOUR;
-    for (let i = 0; i <= MAX_HALVINGS; i++, safety /= 2) {
-      const r = await findRoute(store, { ...q, safety }, budget);
-      if (r && r.base <= cap) return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety, stats: stats() };
-    }
-    return { status: "ok", shortest, safer: shortest, detourCapped: true, safetyUsed: 0, stats: stats() };
   } catch (err) {
     if (err instanceof TooFar) return { status: "tooFar" };
     throw err;
   }
+
+  let safety = SAFETY_LEVELS[safetyLevel] ?? SAFETY_LEVELS[DEFAULT_SAFETY];
+  // 種類なし・最短に事故なし → 重みを付けても最短が最良
+  if (!categories || shortestWeight(store.graph, shortest, categories) === 0) {
+    return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
+  }
+  const cap = shortest.base * MAX_DETOUR;
+  try {
+    for (let i = 0; i <= MAX_HALVINGS; i++, safety /= 2) {
+      const r = await findRoute(store, { ...q, safety }, budget);
+      if (r && r.base <= cap) return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety, stats: stats() };
+    }
+  } catch (err) {
+    if (!(err instanceof TooFar)) throw err;
+    // 事故を避けるルートを探す途中で読む量の上限に当たった: 最短だけを返す
+    return { status: "ok", shortest, safer: shortest, detourCapped: false, saferTooFar: true, safetyUsed: 0, stats: stats() };
+  }
+  return { status: "ok", shortest, safer: shortest, detourCapped: true, safetyUsed: 0, stats: stats() };
 }
 
 // 状態: ok / snapFailedFrom / snapFailedTo / same / unreachable / outOfArea（side: from|to）/ tooFar。
-// ok と unreachable には stats（読んだ区画の数と大きさ）が付く。ルートの edges は store.graph の中の位置。
+// ok と unreachable には stats（読んだ区画の数と大きさ）が付く。unreachable で reason が "disconnected" のときは、
+// 目的地のそばの道が出発地と別の成分にあり、探さずに返した。ok で saferTooFar のときは、事故を避けるルートを
+// 探す途中で読む量の上限に当たったので、safer は最短と同じ。ルートの edges は store.graph の中の位置。
 // 区画が 404 でデータの版が替わっていたら、新しい版で 1 回だけ探し直す。
 export async function planRoutes(store, req, { longRoute = LONG_ROUTE } = {}) {
   for (let attempt = 0; ; attempt++) {
