@@ -1,17 +1,12 @@
-"""Overpass 取得と、道路網（点・辺・通れる手段・右左折禁止）の組み立て。"""
-import json
+"""道路網（点・辺・通れる手段・右左折禁止）の組み立て。入力は Overpass の応答と同じ形の dict（pbf.read_pbf が作る）。"""
 import math
-import os
 import re
-import tempfile
-import urllib.parse
-import urllib.request
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
 from .config import (
-    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, NO_ACCESS_HIGHWAYS, OVERPASS_URL,
+    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS,
 )
 
 # 辺の通れる手段。FWD は辺の a→b（way の node 順）の向き。
@@ -31,19 +26,40 @@ _CONDITIONAL_KEYS = ("access:conditional", "vehicle:conditional",
 Coord = Tuple[float, float]
 
 
-@dataclass
 class Edge:
-    a: int
-    b: int
-    coords: List[Coord]
-    length_m: float
-    flags: int
-    car_kmh: float
+    """道の 1 区切り。数が多い（関東で数百万）ので __slots__ でメモリを減らす（dataclass は 3.9 では slots と既定値を両立できない）。"""
+    __slots__ = ("a", "b", "coords", "length_m", "flags", "car_kmh", "id")
+
+    def __init__(self, a: int, b: int, coords: List[Coord], length_m: float, flags: int, car_kmh: float,
+                 id: int = -1):
+        self.a = a
+        self.b = b
+        self.coords = coords
+        self.length_m = length_m
+        self.flags = flags
+        self.car_kmh = car_kmh
+        # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + その way から切り出した順番（0, 1, 2…）。-1 は未設定
+        self.id = id
+
+    def _key(self):
+        return tuple(getattr(self, k) for k in self.__slots__)
+
+    def __eq__(self, other):
+        return isinstance(other, Edge) and self._key() == other._key()
+
+    def __ne__(self, other):
+        return not self == other
+
+    __hash__ = None
+
+    def __repr__(self):
+        return "Edge(%s)" % ", ".join("%s=%r" % (k, getattr(self, k)) for k in self.__slots__)
 
 
 @dataclass
 class Graph:
     nodes: List[Coord] = field(default_factory=list)
+    node_ids: List[int] = field(default_factory=list)  # nodes[i] の OSM の node ID
     edges: List[Edge] = field(default_factory=list)
     turn_bans: List[Tuple[int, int]] = field(default_factory=list)
     # 扱えなかった右左折禁止の件数（via_way / except_motorcar / unresolved / unsupported）
@@ -57,46 +73,6 @@ def haversine_m(p: Coord, q: Coord) -> float:
     lat1, lon1, lat2, lon2 = map(math.radians, (p[0], p[1], q[0], q[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 2 * EARTH_RADIUS_M * math.asin(math.sqrt(h))
-
-
-def overpass_query(bbox) -> str:
-    s, w, n, e = bbox
-    box = "%s,%s,%s,%s" % (s, w, n, e)
-    return ('[out:json][timeout:180];(way["highway"](%s);'
-            'relation["type"="restriction"](%s););out body;>;out skel qt;' % (box, box))
-
-
-def parse_overpass_response(body: bytes) -> dict:
-    """Overpass の応答を検めて dict を返す。JSON でない・elements が無い・remark にエラーがあれば ValueError。"""
-    try:
-        data = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as e:
-        raise ValueError("Overpass の応答が JSON ではありません: %s" % e)
-    if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
-        raise ValueError("Overpass の応答に elements の一覧がありません")
-    remark = str(data.get("remark", ""))
-    if "error" in remark.lower() or "runtime" in remark.lower():
-        raise ValueError("Overpass がエラーを返しました: %s" % remark)
-    return data
-
-
-def fetch_overpass(bbox, out_path: str, query: str = None) -> None:
-    """Overpass に問い合わせ、応答を検めてから out_path へ置き換えで書く。query の既定は道路網。"""
-    data = urllib.parse.urlencode({"data": query or overpass_query(bbox)}).encode("utf-8")
-    req = urllib.request.Request(OVERPASS_URL, data=data, headers={"User-Agent": "SafeRoute-build"})
-    with urllib.request.urlopen(req, timeout=300) as res:
-        body = res.read()
-    parse_overpass_response(body)
-    d = os.path.dirname(os.path.abspath(out_path))
-    fd, tmp = tempfile.mkstemp(dir=d, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(body)
-        os.replace(tmp, out_path)
-    except BaseException:
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        raise
 
 
 def _oneway(tags: dict) -> int:
@@ -183,8 +159,11 @@ def _car_kmh(tags: dict) -> float:
     return float(CAR_SPEED_KMH.get(tags.get("highway"), 0))
 
 
-def build_graph(osm: dict) -> Graph:
+def build_graph(osm: dict, consume: bool = False) -> Graph:
+    """consume=True なら osm["elements"] を空にし、読み終えた要素をすぐ手放す（メモリを減らすため）。"""
     elements = osm.get("elements", [])
+    if consume:
+        osm["elements"] = []
     pos = {}  # node id -> (lat, lon)
     ways = {}
     relations = []
@@ -198,6 +177,7 @@ def build_graph(osm: dict) -> Graph:
                 ways[el["id"]] = el
         elif t == "relation":
             relations.append(el)
+    elements = el = None  # consume のとき、ここで node の要素が手放される
 
     kept = []  # (way id, node ids, flags, car_kmh)
     for wid, w in ways.items():
@@ -209,6 +189,7 @@ def build_graph(osm: dict) -> Graph:
         if len(ids) < 2:
             continue
         kept.append((wid, ids, flags, _car_kmh(tags)))
+    ways = w = None  # way の要素（タグ）はもう使わない
 
     # 端点は 2 回数える。2 回以上出る点が道路網の点。
     uses = Counter()
@@ -225,6 +206,7 @@ def build_graph(osm: dict) -> Graph:
         if nid not in index:
             index[nid] = len(g.nodes)
             g.nodes.append(pos[nid])
+            g.node_ids.append(nid)
         return index[nid]
 
     for wid, ids, flags, kmh in kept:
@@ -235,8 +217,12 @@ def build_graph(osm: dict) -> Graph:
             seg = ids[start:i + 1]
             coords = [pos[n] for n in seg]
             length = sum(haversine_m(coords[k], coords[k + 1]) for k in range(len(coords) - 1))
-            g.edges.append(Edge(node_index(seg[0]), node_index(seg[-1]), coords, length, flags, kmh))
-            way_edges.setdefault(wid, []).append(len(g.edges) - 1)
+            pieces = way_edges.setdefault(wid, [])
+            if len(pieces) >= EDGE_IDS_PER_WAY:
+                raise ValueError("way %d が %d 区切りを超えました（辺の番号が足りません）" % (wid, EDGE_IDS_PER_WAY))
+            g.edges.append(Edge(node_index(seg[0]), node_index(seg[-1]), coords, length, flags, kmh,
+                                wid * EDGE_IDS_PER_WAY + len(pieces)))
+            pieces.append(len(g.edges) - 1)
             start = i
 
     _add_turn_bans(g, relations, index, way_edges)

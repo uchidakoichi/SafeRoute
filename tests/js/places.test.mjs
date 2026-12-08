@@ -80,7 +80,7 @@ test("loader fetches places.json once and caches the index", async () => {
   assert.equal(a, b);
   assert.equal(a, c);
   assert.deepEqual(calls, [PLACES_URL]);
-  assert.equal(PLACES_URL, "data/fujisawa/places.json");
+  assert.equal(PLACES_URL, "/data/places.json"); // データの根（index.json と同じ場所）
 });
 
 test("loader maps failures to DataError keys and retries next time", async () => {

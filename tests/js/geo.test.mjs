@@ -1,18 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { haversineM, buildNodeIndex, nearestNode } from "../../public/js/geo.js";
-import { FLAG } from "../../public/js/config.js";
 
-// 0:(35,139) 1:(35,139.001) 2:(35,139.01)
+// 0:(35,139) 1:(35,139.001) 2:(35,139.01)。成分の番号（歩き・自転車・車）: 0 は歩きだけ、1 は歩き・車の 1、2 は歩き・車の 2
 function graph() {
   return {
     nodeLat: Float64Array.from([35, 35, 35]),
     nodeLon: Float64Array.from([139, 139.001, 139.01]),
-    edge: {
-      from: Int32Array.from([0, 1]),
-      to: Int32Array.from([1, 2]),
-      flags: Int32Array.from([FLAG.FOOT, FLAG.FOOT | FLAG.CAR_FWD]),
-    },
+    nodeComp: Uint8Array.from([1, 0, 0, 1, 0, 1, 1, 0, 2]),
   };
 }
 
@@ -21,12 +16,26 @@ test("haversine known distance", () => {
   assert.ok(Math.abs(d - 27000) / 27000 < 0.01, String(d));
 });
 
-test("nearestNode skips car-less node", () => {
+test("nearestNode can be limited to one component", () => {
+  const g = graph();
+  const idx = buildNodeIndex(g);
+  const r = nearestNode(idx, g, "car", 35, 139.0001, 1000);
+  assert.deepEqual([r.node, r.comp], [1, 1]);
+  // 車の成分 2 だけ: 節点 2
+  assert.deepEqual([nearestNode(idx, g, "car", 35, 139.0001, 1000, 2).node], [2]);
+  assert.equal(nearestNode(idx, g, "car", 35, 139.0001, 1000, 3), null);
+  assert.equal(nearestNode(idx, g, "foot", 35, 139.0001, 300, 1).comp, 1);
+});
+
+test("nearestNode uses the snap mark of the mode", () => {
   const g = graph();
   const idx = buildNodeIndex(g);
   assert.equal(nearestNode(idx, g, "foot", 35, 139.0001, 300).node, 0);
-  // node 0 only touches a foot edge, so car picks node 1
+  // node 0 has no car mark, so car picks node 1
   assert.equal(nearestNode(idx, g, "car", 35, 139.0001, 300).node, 1);
+  // 自転車の印はどこにも無い
+  assert.equal(nearestNode(idx, g, "bike", 35, 139.0001, 300), null);
+  assert.throws(() => nearestNode(idx, g, "plane", 35, 139, 300));
 });
 
 test("snap fails far from usable road", () => {
@@ -38,35 +47,22 @@ test("snap fails far from usable road", () => {
   assert.notEqual(nearestNode(idx, g, "car", 35, 139.01 + 0.0001, 300), null);
 });
 
-test("nearestNode ignores small islands outside the mode's largest component", () => {
-  // 本線 0-1-2-3（歩き）と、出発地のすぐそばの島 4-5
+test("nodes without the mark (small islands) are skipped", () => {
+  // 本線 0-3 と、出発地のすぐそばの島 4-5（印なし）
   const g = {
     nodeLat: Float64Array.from([35, 35, 35, 35, 35.0002, 35.0002]),
     nodeLon: Float64Array.from([139, 139.001, 139.002, 139.003, 139.0001, 139.0002]),
-    edge: {
-      from: Int32Array.from([0, 1, 2, 4]),
-      to: Int32Array.from([1, 2, 3, 5]),
-      flags: Int32Array.from([FLAG.FOOT, FLAG.FOOT, FLAG.FOOT, FLAG.FOOT | FLAG.CAR_FWD]),
-    },
+    nodeComp: Uint8Array.from([1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]),
   };
   const idx = buildNodeIndex(g);
-  // 島の点 4 が最も近いが、本線の点 0 を選ぶ
   assert.equal(nearestNode(idx, g, "foot", 35.0002, 139.0001, 300).node, 0);
-  // 車は島の辺しか無いので、その島が車にとっての最大の成分
-  assert.equal(nearestNode(idx, g, "car", 35.0002, 139.0001, 300).node, 4);
 });
 
-test("largest component treats one-way edges as undirected", () => {
-  // 一方通行（車）の 0→1→2 と、逆向きの 3→2。向きに関係なく 1 つの成分
-  const g = {
-    nodeLat: Float64Array.from([35, 35, 35, 35, 35.0005]),
-    nodeLon: Float64Array.from([139, 139.001, 139.002, 139.003, 139.0001]),
-    edge: {
-      from: Int32Array.from([0, 1, 3]),
-      to: Int32Array.from([1, 2, 2]),
-      flags: Int32Array.from([FLAG.CAR_FWD, FLAG.CAR_FWD, FLAG.CAR_BWD]),
-    },
-  };
-  const idx = buildNodeIndex(g);
-  assert.equal(nearestNode(idx, g, "car", 35, 139.0029, 300).node, 3);
+test("index can hold only some nodes", () => {
+  const g = graph();
+  const idx = buildNodeIndex(g, [2]);
+  assert.equal(nearestNode(idx, g, "foot", 35, 139.0001, 1000).node, 2);
+  // 伸びる配列（長さ > nNodes）の余りは見ない
+  const grown = { nNodes: 1, nodeLat: Float64Array.from([35, 35]), nodeLon: Float64Array.from([139, 139.0001]), nodeComp: Uint8Array.from([1, 0, 0, 1, 0, 0]) };
+  assert.equal(nearestNode(buildNodeIndex(grown), grown, "foot", 35, 139.0001, 300).node, 0);
 });

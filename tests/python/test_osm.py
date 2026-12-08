@@ -1,15 +1,13 @@
 import json
 import os
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.osm import (  # noqa: E402
-    build_graph, mode_flags, haversine_m, overpass_query, fetch_overpass, parse_overpass_response,
+    Edge, build_graph, mode_flags, haversine_m,
     FOOT, BIKE_FWD, BIKE_BWD, CAR_FWD, CAR_BWD,
 )
 
@@ -123,39 +121,23 @@ class ModeFlagsTest(unittest.TestCase):
         self.assertEqual(f, FOOT | BIKE_FWD | BIKE_BWD | CAR_FWD | CAR_BWD)
 
 
-class FetchTest(unittest.TestCase):
-    def test_parse_rejects_bad_responses(self):
-        for body in (b"<html>busy</html>", b"[]", b'{"foo":1}', b'{"elements":{}}',
-                     b'{"elements":[],"remark":"runtime error: Query timed out"}',
-                     b'{"elements":[],"remark":"Error: out of memory"}'):
-            with self.assertRaises(ValueError, msg=body):
-                parse_overpass_response(body)
-        self.assertEqual(parse_overpass_response(b'{"elements":[]}'), {"elements": []})
-
-    def _fake(self, body):
-        res = mock.MagicMock()
-        res.read.return_value = body
-        res.__enter__.return_value = res
-        return mock.patch("build.osm.urllib.request.urlopen", return_value=res)
-
-    def test_fetch_does_not_write_invalid(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "o.json")
-            with self._fake(b"<html>"), self.assertRaises(ValueError):
-                fetch_overpass((1, 2, 3, 4), out)
-            self.assertEqual(os.listdir(d), [])
-
-    def test_fetch_writes_valid_atomically(self):
-        with tempfile.TemporaryDirectory() as d:
-            out = os.path.join(d, "o.json")
-            with self._fake(b'{"elements":[]}'):
-                fetch_overpass((1, 2, 3, 4), out)
-            self.assertEqual(os.listdir(d), ["o.json"])
-            with open(out, "rb") as f:
-                self.assertEqual(f.read(), b'{"elements":[]}')
-
-
 class GraphTest(unittest.TestCase):
+    def test_consume_frees_input_and_gives_same_graph(self):
+        want = build_graph(load())
+        osm = load()
+        got = build_graph(osm, consume=True)
+        self.assertEqual(osm["elements"], [])
+        self.assertEqual((got.nodes, got.node_ids, got.edges, got.turn_bans),
+                         (want.nodes, want.node_ids, want.edges, want.turn_bans))
+
+    def test_edge_is_slotted(self):
+        g = build_graph(load())
+        self.assertFalse(hasattr(g.edges[0], "__dict__"))
+        e = g.edges[0]
+        self.assertEqual(e, Edge(e.a, e.b, list(e.coords), e.length_m, e.flags, e.car_kmh, e.id))
+        self.assertNotEqual(e, Edge(e.a, e.b, list(e.coords), e.length_m, e.flags, e.car_kmh, e.id + 1))
+        self.assertEqual(Edge(0, 1, [], 1.0, 1, 0.0).id, -1)
+
     def test_tagless_duplicate_way_does_not_overwrite(self):
         osm = {"elements": [
             {"type": "node", "id": 1, "lat": 35.3, "lon": 139.4},
@@ -318,13 +300,6 @@ class GraphTest(unittest.TestCase):
         i, _ = find_edge(g, osm, 5, 1)  # 2 区間の合計
         expected = haversine_m(coord(osm, 5), coord(osm, 6)) + haversine_m(coord(osm, 6), coord(osm, 1))
         self.assertAlmostEqual(g.edges[i].length_m, expected, delta=0.01)
-
-    def test_overpass_query(self):
-        q = overpass_query((35.28, 139.39, 35.45, 139.54))
-        self.assertEqual(
-            q,
-            '[out:json][timeout:180];(way["highway"](35.28,139.39,35.45,139.54);'
-            'relation["type"="restriction"](35.28,139.39,35.45,139.54););out body;>;out skel qt;')
 
 
 if __name__ == "__main__":

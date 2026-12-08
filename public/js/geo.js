@@ -1,12 +1,7 @@
-import { FLAG } from "./config.js";
-
 const R = 6371008.8;
 const CELL = 0.002; // 度
-const MODE_MASK = {
-  foot: FLAG.FOOT,
-  bike: FLAG.BIKE_FWD | FLAG.BIKE_BWD,
-  car: FLAG.CAR_FWD | FLAG.CAR_BWD,
-};
+// 寄せる先の成分の番号（区画ファイルの nodeComp）の、節点の中の位置
+const MODE_COMP = { foot: 0, bike: 1, car: 2 };
 
 export function haversineM(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180;
@@ -20,55 +15,27 @@ export function haversineM(lat1, lon1, lat2, lon2) {
 const cellOf = (v) => Math.floor(v / CELL);
 const key = (cy, cx) => cy + "," + cx;
 
-export function buildNodeIndex(graph) {
+// nodes: 索引に入れる節点の位置（省略すると全部）
+export function buildNodeIndex(graph, nodes) {
   const cells = new Map();
-  const n = graph.nodeLat.length;
-  for (let i = 0; i < n; i++) {
+  const n = nodes ? nodes.length : (graph.nNodes ?? graph.nodeLat.length);
+  for (let j = 0; j < n; j++) {
+    const i = nodes ? nodes[j] : j;
     const k = key(cellOf(graph.nodeLat[i]), cellOf(graph.nodeLon[i]));
     const a = cells.get(k);
     if (a) a.push(i); else cells.set(k, [i]);
   }
-  return { cells, usable: new Map() };
+  return { cells };
 }
 
-// 手段ごとに「その手段の道でつながる最大のまとまり（連結成分）の点」の印を作って覚える。
-// 向きは問わない（一方通行も両向きの道として数える）。小さな島に寄せて
-// 「道が見つかりません」になるのを防ぐ。
-function usableMask(index, graph, mode) {
-  let m = index.usable.get(mode);
-  if (m) return m;
-  const bits = MODE_MASK[mode];
-  const n = graph.nodeLat.length;
-  const parent = new Int32Array(n);
-  for (let i = 0; i < n; i++) parent[i] = i;
-  const find = (x) => {
-    while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-    return x;
-  };
-  const touched = new Uint8Array(n);
-  const { from, to, flags } = graph.edge;
-  for (let e = 0; e < from.length; e++) {
-    if (!(flags[e] & bits)) continue;
-    touched[from[e]] = 1; touched[to[e]] = 1;
-    const a = find(from[e]), b = find(to[e]);
-    if (a !== b) parent[a] = b;
-  }
-  const size = new Int32Array(n);
-  let root = -1;
-  for (let i = 0; i < n; i++) {
-    if (!touched[i]) continue;
-    const r = find(i);
-    if (++size[r] > (root >= 0 ? size[root] : 0)) root = r;
-  }
-  m = new Uint8Array(n);
-  if (root >= 0) for (let i = 0; i < n; i++) if (touched[i] && find(i) === root) m[i] = 1;
-  index.usable.set(mode, m);
-  return m;
-}
-
-export function nearestNode(index, graph, mode, lat, lon, maxM) {
-  if (!(mode in MODE_MASK)) throw new Error("unknown mode: " + mode);
-  const usable = usableMask(index, graph, mode);
+// 寄せる先は、その手段の成分の番号（nodeComp）が 0 でない節点だけ。番号は作る工程が、手段ごとの
+// 大きな成分（節点数が snapMinComponent 以上。自転車・車は一方通行を守った強連結成分）に振る。
+// 小さな島や、一方通行で出られない節点に寄せて「道が見つかりません」になるのを防ぐ。
+// comp を渡すと、その番号の成分の節点だけを見る。戻り値の comp は寄せた節点の番号。
+export function nearestNode(index, graph, mode, lat, lon, maxM, comp = 0) {
+  const m = MODE_COMP[mode];
+  if (m === undefined) throw new Error("unknown mode: " + mode);
+  const nodeComp = graph.nodeComp;
   const cy = cellOf(lat), cx = cellOf(lon);
   const mPerDegLat = (Math.PI / 180) * R;
   const mPerDegLon = mPerDegLat * Math.cos(lat * Math.PI / 180);
@@ -84,12 +51,28 @@ export function nearestNode(index, graph, mode, lat, lon, maxM) {
         const a = index.cells.get(key(cy + dy, cx + dx));
         if (!a) continue;
         for (const i of a) {
-          if (!usable[i]) continue;
+          const c = nodeComp[3 * i + m];
+          if (!c || (comp && c !== comp)) continue;
           const d = haversineM(lat, lon, graph.nodeLat[i], graph.nodeLon[i]);
           if (d < bestD) { bestD = d; best = i; }
         }
       }
     }
   }
-  return best >= 0 && bestD <= maxM ? { node: best, distM: bestD } : null;
+  return best >= 0 && bestD <= maxM ? { node: best, distM: bestD, comp: nodeComp[3 * best + m] } : null;
+}
+
+// ルート（辺と向きの並び）の線の座標 [[lat, lon], ...]。graph は MeshStore の graph
+export function routeLatLngs(graph, route) {
+  const { geomStart } = graph.edge;
+  const g = graph.geom;
+  const pts = [];
+  route.edges.forEach((e, i) => {
+    const seg = [];
+    for (let k = geomStart[e]; k < geomStart[e + 1]; k += 2) seg.push([g[k], g[k + 1]]);
+    if (route.dirs[i] === -1) seg.reverse();
+    // 前の辺の終わりと同じ点は重ねない
+    for (let j = pts.length ? 1 : 0; j < seg.length; j++) pts.push(seg[j]);
+  });
+  return pts;
 }

@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- test_pbf.py 用の小さな OSM。範囲 (35.0, 139.0, 35.1, 139.1) の内と外に道を置く。 -->
+<osm version="0.6" generator="handmade">
+  <node id="1" version="1" lat="35.0500000" lon="139.0500000"/>
+  <node id="2" version="1" lat="35.0500000" lon="139.0600000"/>
+  <node id="3" version="1" lat="35.0500000" lon="139.0700000"/>
+  <node id="4" version="1" lat="35.0600000" lon="139.0600000"/>
+  <node id="5" version="1" lat="35.0400000" lon="139.0600000"/>
+  <node id="6" version="1" lat="35.0500000" lon="139.0800000"/>
+  <node id="7" version="1" lat="35.0500000" lon="139.1200000"/>
+  <node id="8" version="1" lat="35.0500000" lon="139.1500000"/>
+  <node id="9" version="1" lat="35.2000000" lon="139.2000000"/>
+  <node id="10" version="1" lat="35.2100000" lon="139.2000000"/>
+  <node id="11" version="1" lat="35.0600000" lon="139.0500000"/>
+  <node id="12" version="1" lat="35.0600000" lon="139.0510000"/>
+  <node id="13" version="1" lat="35.0610000" lon="139.0510000"/>
+  <node id="20" version="1" lat="35.0510000" lon="139.0610000">
+    <tag k="highway" v="traffic_signals"/>
+    <tag k="name" v="テスト交差点"/>
+  </node>
+  <node id="21" version="1" lat="35.0520000" lon="139.0520000">
+    <tag k="place" v="neighbourhood"/>
+    <tag k="name" v="テスト一丁目"/>
+  </node>
+  <node id="22" version="1" lat="35.0530000" lon="139.0530000">
+    <tag k="highway" v="traffic_signals"/>
+  </node>
+  <node id="23" version="1" lat="35.0540000" lon="139.0540000">
+    <tag k="place" v="city"/>
+    <tag k="name" v="対象外の市"/>
+  </node>
+  <node id="30" version="1" lat="35.0000000" lon="139.0000000"/>
+  <node id="31" version="1" lat="35.0000000" lon="139.1000000"/>
+  <node id="32" version="1" lat="35.1000000" lon="139.1000000"/>
+  <node id="33" version="1" lat="35.1000000" lon="139.0000000"/>
+  <node id="40" version="1" lat="35.0700000" lon="139.0700000"/>
+  <node id="41" version="1" lat="35.0700000" lon="139.0800000"/>
+  <node id="42" version="1" lat="35.0800000" lon="139.0800000"/>
+  <node id="43" version="1" lat="35.0800000" lon="139.0700000"/>
+  <way id="100" version="1">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/>
+    <tag k="highway" v="primary"/>
+    <tag k="name" v="本通り"/>
+  </way>
+  <way id="101" version="1">
+    <nd ref="4"/><nd ref="2"/><nd ref="5"/>
+    <tag k="highway" v="residential"/>
+    <tag k="oneway" v="yes"/>
+  </way>
+  <way id="102" version="1">
+    <nd ref="3"/><nd ref="6"/><nd ref="7"/><nd ref="8"/>
+    <tag k="highway" v="secondary"/>
+    <tag k="maxspeed" v="50"/>
+  </way>
+  <way id="103" version="1">
+    <nd ref="9"/><nd ref="10"/>
+    <tag k="highway" v="residential"/>
+  </way>
+  <way id="104" version="1">
+    <nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="11"/>
+    <tag k="building" v="yes"/>
+  </way>
+  <way id="105" version="1">
+    <nd ref="1"/><nd ref="4"/>
+    <tag k="highway" v="footway"/>
+  </way>
+  <way id="106" version="1">
+    <nd ref="40"/><nd ref="41"/><nd ref="42"/><nd ref="43"/><nd ref="40"/>
+    <tag k="place" v="quarter"/>
+    <tag k="name" v="テスト大字"/>
+  </way>
+  <way id="107" version="1">
+    <nd ref="30"/><nd ref="31"/><nd ref="32"/>
+  </way>
+  <way id="108" version="1">
+    <nd ref="32"/><nd ref="33"/><nd ref="30"/>
+  </way>
+  <relation id="200" version="1">
+    <member type="way" ref="100" role="from"/>
+    <member type="node" ref="3" role="via"/>
+    <member type="way" ref="102" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction" v="no_right_turn"/>
+  </relation>
+  <relation id="201" version="1">
+    <member type="way" ref="101" role="from"/>
+    <member type="node" ref="2" role="via"/>
+    <member type="way" ref="100" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction" v="only_straight_on"/>
+  </relation>
+  <relation id="202" version="1">
+    <member type="way" ref="103" role="from"/>
+    <member type="node" ref="10" role="via"/>
+    <member type="way" ref="103" role="to"/>
+    <tag k="type" v="restriction"/>
+    <tag k="restriction" v="no_u_turn"/>
+  </relation>
+  <relation id="203" version="1">
+    <member type="way" ref="100" role=""/>
+    <tag k="type" v="route"/>
+    <tag k="route" v="bus"/>
+  </relation>
+  <relation id="204" version="1">
+    <member type="way" ref="107" role="outer"/>
+    <member type="way" ref="108" role="outer"/>
+    <tag k="type" v="boundary"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="7"/>
+    <tag k="name" v="テスト市"/>
+  </relation>
+  <relation id="205" version="1">
+    <member type="way" ref="106" role="outer"/>
+    <member type="node" ref="21" role="label"/>
+    <tag k="type" v="multipolygon"/>
+    <tag k="place" v="suburb"/>
+    <tag k="name" v="テスト地区"/>
+  </relation>
+  <relation id="206" version="1">
+    <member type="way" ref="108" role="outer"/>
+    <tag k="type" v="boundary"/>
+    <tag k="boundary" v="administrative"/>
+    <tag k="admin_level" v="4"/>
+    <tag k="name" v="対象外の県"/>
+  </relation>
+</osm>

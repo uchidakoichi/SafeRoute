@@ -6,8 +6,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.accidents import dms_to_deg, classify, read_accidents, PEDESTRIAN, BIKE, VEHICLE  # noqa: E402
-from build.config import BBOX  # noqa: E402
 
+BBOX = (35.28, 139.39, 35.45, 139.54)  # 藤沢市の範囲（藤沢版の値）
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 FIXTURE_2025 = os.path.join(FIX, "honhyo_sample.csv")
 FIXTURE_2019 = os.path.join(FIX, "honhyo_sample_2019.csv")
@@ -40,11 +40,23 @@ class TestAccidents(unittest.TestCase):
         self.assertEqual(rows[0]["yyyymm"], 202501)
         self.assertEqual(rows[0]["cats"], BIKE | VEHICLE)
         self.assertAlmostEqual(rows[0]["lat"], 35.35, places=6)
+        self.assertRegex(rows[0]["pref"], r"^\d{2}$")
 
     def test_read_2019_layout(self):
         rows = read_accidents(FIXTURE_2019, BBOX)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["yyyymm"], 201812)
+
+    def test_id_from_year_and_data_row(self):
+        everything = (-90, -180, 90, 180)
+        rows = read_accidents(FIXTURE_2025, everything, year=2025)
+        self.assertTrue(rows)
+        self.assertEqual(rows[0]["id"], 2025 * 10_000_000 + 1)
+        ids = [r["id"] for r in rows]
+        self.assertEqual(len(set(ids)), len(ids))
+        in_box = read_accidents(FIXTURE_2025, BBOX, year=2025)
+        self.assertTrue(set(r["id"] for r in in_box) <= set(ids))
+        self.assertNotIn("id", read_accidents(FIXTURE_2025, BBOX)[0])
 
 
 if __name__ == "__main__":

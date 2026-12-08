@@ -43,3 +43,22 @@ test("withMode resets categories", () => {
   assert.equal(withMode(s, "bike").categories, 2);
   assert.equal(withMode(s, "plane").mode, "foot");
 });
+
+import { loadView, saveView, normalizeView, VIEW_KEY } from "../../public/js/settings.js";
+import { DEFAULT_VIEW } from "../../public/js/config.js";
+
+test("view: defaults to the whole of Japan, remembers the last position", () => {
+  const st = memStorage();
+  assert.deepEqual(loadView(st), DEFAULT_VIEW);
+  assert.equal(saveView({ lat: 35.34, lon: 139.48, zoom: 15 }, st), true);
+  assert.deepEqual(loadView(st), { lat: 35.34, lon: 139.48, zoom: 15 });
+});
+
+test("view: rejects broken values", () => {
+  const st = memStorage();
+  st.setItem(VIEW_KEY, "{oops");
+  assert.deepEqual(loadView(st), DEFAULT_VIEW);
+  assert.deepEqual(normalizeView({ lat: 99, lon: 139, zoom: 10 }), DEFAULT_VIEW);
+  assert.deepEqual(normalizeView({ lat: 35, lon: 139, zoom: 2.5 }), DEFAULT_VIEW);
+  assert.deepEqual(normalizeView({ lat: "35", lon: 139, zoom: 10 }), DEFAULT_VIEW);
+});

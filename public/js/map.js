@@ -1,6 +1,7 @@
 // Leaflet の描画（グローバルの L を使う）
 import { S } from "./strings.js";
-import { BBOX } from "./config.js";
+import { ACCIDENT_MIN_ZOOM } from "./config.js";
+import { meshCode, meshBbox } from "./mesh.js";
 
 const L = globalThis.L;
 const GSI_STD = "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png";
@@ -12,20 +13,6 @@ const STYLE = {
   injury: { radius: 4, color: "#8a4b00", weight: 1, fillColor: "#ff9800", fillOpacity: 0.75 },
 };
 
-export function routeLatLngs(graph, route) {
-  const { geomStart } = graph.edge;
-  const g = graph.geom;
-  const pts = [];
-  route.edges.forEach((e, i) => {
-    const seg = [];
-    for (let k = geomStart[e]; k < geomStart[e + 1]; k += 2) seg.push([g[k], g[k + 1]]);
-    if (route.dirs[i] === -1) seg.reverse();
-    // 前の辺の終わりと同じ点は重ねない
-    pts.push(...(pts.length ? seg.slice(1) : seg));
-  });
-  return pts;
-}
-
 function accidentKinds(cats) {
   const names = [1, 2, 4].filter((b) => cats & b).map((b) => S.kindNames[b]);
   return names.length ? S.kinds(names) : S.kindsNone;
@@ -35,27 +22,48 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-export function createMap(el, { onClick } = {}) {
-  const center = [(BBOX[0] + BBOX[2]) / 2, (BBOX[1] + BBOX[3]) / 2];
-  const map = L.map(el, { zoomControl: true, attributionControl: true }).setView(center, 13);
+// 表示範囲に掛かる区画のコード（多すぎるときは null）
+export function visibleMeshCodes(bounds, max) {
+  const s = bounds.getSouth(), w = bounds.getWest(), n = bounds.getNorth(), e = bounds.getEast();
+  const [s0, w0] = meshBbox(meshCode(s, w));
+  const codes = [];
+  for (let la = s0 + 1e-9; la <= n; la += 5 / 60) {
+    for (let lo = w0 + 1e-9; lo <= e; lo += 7.5 / 60) {
+      codes.push(meshCode(la, lo));
+      if (codes.length > max) return null;
+    }
+  }
+  return codes;
+}
+
+export function createMap(el, { onClick, onMove, view } = {}) {
+  const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([view.lat, view.lon], view.zoom);
   map.attributionControl.setPrefix(S.attrLeaflet);
   L.tileLayer(GSI_STD, {
     minZoom: 5,
     maxZoom: 18,
     attribution: [S.attrGsi, S.attrOsm, S.attrNpa].join(" | "),
   }).addTo(map);
-  L.rectangle([[BBOX[0], BBOX[1]], [BBOX[2], BBOX[3]]], {
-    color: "#1a56db", weight: 2, dashArray: "6 6", fill: false, interactive: false,
-  }).addTo(map);
 
   const routeLayer = L.layerGroup().addTo(map);
   const pointLayer = L.layerGroup().addTo(map);
   const renderer = L.canvas({ padding: 0.5 });
-  let accidentLayer = null;
-  let accidentsVisible = false;
+  // 事故の点: 事故の番号 → 印。見えている区画の分だけ足す
+  const accMarkers = new Map();
+  const accidentLayer = L.featureGroup();
+  let accVersion = null;
   let accidentsInteractive = true;
 
   map.on("click", (e) => onClick && onClick(e.latlng));
+  map.on("moveend", () => onMove && onMove());
+  accidentLayer.on("click", (e) => {
+    const a = e.layer._accident;
+    if (!a) return;
+    const html = [S.yearMonth(a[2]), accidentKinds(a[3]), S.severity[a[4]] || ""]
+      .map(escapeHtml).join("<br>");
+    L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
+    L.DomEvent.stopPropagation(e);
+  });
 
   function marker(p, label, cls) {
     return L.marker([p.lat, p.lon], {
@@ -67,62 +75,58 @@ export function createMap(el, { onClick } = {}) {
 
   return {
     map,
+    getView() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng, zoom: map.getZoom() }; },
+    canShowAccidents() { return map.getZoom() >= ACCIDENT_MIN_ZOOM; },
     setPoints(from, to) {
       pointLayer.clearLayers();
       if (from) marker(from, S.markerFrom, "pt-from").addTo(pointLayer);
       if (to) marker(to, S.markerTo, "pt-to").addTo(pointLayer);
     },
     clearRoutes() { routeLayer.clearLayers(); },
-    // safer が shortest と同じなら 1 本だけ描く。重なる所は緑の上に灰の破線が乗る
-    showRoutes(graph, shortest, safer) {
+    // 線の座標（[[lat, lon], ...]）で描く。same なら 1 本だけ。重なる所は緑の上に灰の破線が乗る
+    showRoutes(shortLL, saferLL, same) {
       routeLayer.clearLayers();
       const add = (ll, style) => L.polyline(ll, { ...style, interactive: false }).addTo(routeLayer);
-      const shortLL = shortest ? routeLatLngs(graph, shortest) : null;
-      const saferLL = safer ? (safer === shortest ? shortLL : routeLatLngs(graph, safer)) : null;
       const lines = [];
-      if (shortLL && safer !== shortest) add(shortLL, STYLE.casing);
-      if (saferLL) { add(saferLL, STYLE.casing); lines.push(add(saferLL, STYLE.safer)); }
-      if (shortLL && safer !== shortest) lines.push(add(shortLL, STYLE.shortest));
-      if (lines.length) {
-        const b = L.featureGroup(lines).getBounds();
-        if (b.isValid()) map.fitBounds(b, { padding: [24, 24], maxZoom: 17 });
-      }
+      if (!same) add(shortLL, STYLE.casing);
+      add(saferLL, STYLE.casing);
+      lines.push(add(saferLL, STYLE.safer));
+      if (!same) lines.push(add(shortLL, STYLE.shortest));
+      const b = L.featureGroup(lines).getBounds();
+      if (b.isValid()) map.fitBounds(b, { padding: [24, 24], maxZoom: 17 });
     },
     focus(p) { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15)); },
     // 「地図で選ぶ」の間は事故の点がタップを取らないようにする（canvas は options.interactive を見る）
     setAccidentsInteractive(on) {
       accidentsInteractive = on;
       if (!on) map.closePopup();
-      if (accidentLayer) accidentLayer.eachLayer((m) => { m.options.interactive = on; });
+      accidentLayer.eachLayer((m) => { m.options.interactive = on; });
     },
-    setAccidentsVisible(visible, accidents) {
-      accidentsVisible = visible;
-      if (visible && !accidentLayer && accidents) {
-        const markers = [];
-        // 負傷を先に、死亡を上に描く
-        for (const sev of [2, 1]) {
-          for (let i = 0; i < accidents.length; i++) {
-            const a = accidents[i];
-            if (a[4] !== sev) continue;
-            const m = L.circleMarker([a[0], a[1]], {
-              ...(sev === 1 ? STYLE.fatal : STYLE.injury), renderer, interactive: accidentsInteractive,
-            });
-            m._accident = a;
-            markers.push(m);
-          }
+    // 事故の点を見えている範囲の分に入れ替える。accidents: [lat, lon, yyyymm, cats, severity, accId]
+    setAccidents(accidents, version) {
+      if (accVersion !== version) { accidentLayer.clearLayers(); accMarkers.clear(); accVersion = version; }
+      const pad = map.getBounds().pad(0.5);
+      const keep = new Set();
+      // 負傷を先に、死亡を上に描く
+      for (const sev of [2, 1]) {
+        for (const a of accidents) {
+          if (a[4] !== sev || !pad.contains([a[0], a[1]])) continue;
+          keep.add(a[5]);
+          if (accMarkers.has(a[5])) continue;
+          const m = L.circleMarker([a[0], a[1]], {
+            ...(sev === 1 ? STYLE.fatal : STYLE.injury), renderer, interactive: accidentsInteractive,
+          });
+          m._accident = a;
+          accMarkers.set(a[5], m);
+          accidentLayer.addLayer(m);
         }
-        accidentLayer = L.featureGroup(markers);
-        accidentLayer.on("click", (e) => {
-          const a = e.layer._accident;
-          if (!a) return;
-          const html = [S.yearMonth(a[2]), accidentKinds(a[3]), S.severity[a[4]] || ""]
-            .map(escapeHtml).join("<br>");
-          L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
-          L.DomEvent.stopPropagation(e);
-        });
       }
-      if (!accidentLayer) return;
-      if (accidentsVisible) accidentLayer.addTo(map);
+      for (const [id, m] of accMarkers) {
+        if (!keep.has(id)) { accidentLayer.removeLayer(m); accMarkers.delete(id); }
+      }
+    },
+    showAccidentLayer(on) {
+      if (on) accidentLayer.addTo(map);
       else accidentLayer.remove();
     },
   };

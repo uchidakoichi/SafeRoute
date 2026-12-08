@@ -1,2 +1,5 @@
 data/raw/
 __pycache__/
+.venv/
+public/data/
+build/

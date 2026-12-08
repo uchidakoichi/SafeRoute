@@ -1,5 +1,5 @@
 // 移動手段・事故の種類・安全重視度をブラウザに覚える（localStorage）
-import { DEFAULT_CATEGORIES, SAFETY_LEVELS, DEFAULT_SAFETY } from "./config.js";
+import { DEFAULT_CATEGORIES, SAFETY_LEVELS, DEFAULT_SAFETY, DEFAULT_VIEW } from "./config.js";
 
 export const SETTINGS_KEY = "saferoute.settings.v1";
 const DEFAULT_MODE = "foot";
@@ -48,4 +48,35 @@ export function saveSettings(s, storage = defaultStorage()) {
 export function withMode(s, mode) {
   const m = isMode(mode) ? mode : DEFAULT_MODE;
   return { ...normalizeSettings(s), mode: m, categories: DEFAULT_CATEGORIES[m] };
+}
+
+// ---------- 前回の地図の位置 ----------
+export const VIEW_KEY = "saferoute.view.v1";
+
+export function normalizeView(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const ok = Number.isFinite(r.lat) && Number.isFinite(r.lon) && Number.isInteger(r.zoom)
+    && r.lat >= 20 && r.lat <= 46 && r.lon >= 122 && r.lon <= 154 && r.zoom >= 5 && r.zoom <= 18;
+  return ok ? { lat: r.lat, lon: r.lon, zoom: r.zoom } : { ...DEFAULT_VIEW };
+}
+
+export function loadView(storage = defaultStorage()) {
+  let raw = null;
+  try {
+    const text = storage ? storage.getItem(VIEW_KEY) : null;
+    raw = text ? JSON.parse(text) : null;
+  } catch {
+    raw = null;
+  }
+  return normalizeView(raw);
+}
+
+export function saveView(v, storage = defaultStorage()) {
+  try {
+    if (!storage) return false;
+    storage.setItem(VIEW_KEY, JSON.stringify(normalizeView(v)));
+    return true;
+  } catch {
+    return false;
+  }
 }

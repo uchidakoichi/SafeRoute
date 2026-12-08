@@ -1,7 +1,7 @@
 // 地名の検索。places.json（OpenStreetMap の町丁目・大字・地区と、名前の付いた信号交差点）を
 // この端末の中で引く。検索語はどこへも送らない。番地では探せない。
 // データは最初に検索したときに読み込み、そのあとは使い回す。
-import { FORMAT_VERSION, DATA_BASE } from "./config.js";
+import { PLACES_FORMAT_VERSION, DATA_BASE } from "./config.js";
 import { DataError } from "./data.js";
 
 export const PLACES_URL = DATA_BASE + "places.json";
@@ -17,7 +17,7 @@ const isIndexes = (a, n) => a.every((v) => Number.isInteger(v) && v >= 0 && v < 
 // 形を確かめる。おかしければ DataError（dataFormatUnsupported / dataCorrupt）
 export function parsePlaces(d) {
   if (!d || typeof d !== "object") corrupt("object");
-  if (d.formatVersion !== FORMAT_VERSION) {
+  if (d.formatVersion !== PLACES_FORMAT_VERSION) {
     throw new DataError("dataFormatUnsupported", `places formatVersion=${d.formatVersion}`);
   }
   if (!Number.isInteger(d.maxResults) || d.maxResults < 1) corrupt("maxResults");
