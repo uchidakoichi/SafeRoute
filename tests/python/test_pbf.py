@@ -284,3 +284,19 @@ class PrefilterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_OSMIUM, SKIP_MSG)
+class RegionCodesTest(unittest.TestCase):
+    def test_counts_nodes_per_first_level_mesh_and_caches(self):
+        import shutil
+        from build.pbf import region_codes
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "tiny.osm")
+            shutil.copy(TINY, path)
+            got = region_codes(path)
+            self.assertEqual(got, {"5239": 25})  # tiny.osm の node はすべて 1 次区画 5239（35.0〜35.33、139〜140）
+            self.assertTrue(os.path.exists(path + ".regions.json"))
+            with open(path + ".regions.json", "w", encoding="utf-8") as f:
+                f.write('{"9999": 1}')
+            self.assertEqual(region_codes(path), {"9999": 1})  # PBF より新しければ使い回す

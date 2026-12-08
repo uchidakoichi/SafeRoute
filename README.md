@@ -32,7 +32,13 @@ uv run python -m tools.build.build_data                                   # 既�
 uv run python -m tools.build.build_data --pbf PATH --area kanagawa --out DIR
 uv run python -m tools.build.build_data --refresh                         # 本票 CSV を取り直して作る
 uv run python -m tools.build.build_data --places-only                     # 地名検索の places.json だけ作り直す
+uv run python -m tools.build.build_data --regions 5339,5239 --out DIR     # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる
+uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF に node がある 1 次区画をすべて作る
 ```
+
+- 地域ごとの工程（設計 §11-4）: 地域（標準地域メッシュの 1 次区画、緯度 40 分 × 経度 1 度）ごとに、範囲を四方に広げて（`--margin`、既定は自主基準の表の値）読み、`<作業の場所>/stage/<地域>/` に区画ファイル（成分の番号は空）と辺の一覧を書きます。地域ごとに子プロセスで動かし、時間と最大 RSS を表示します。そのあと全地域の辺から手段ごとの連結成分を数え、区画ファイルに番号を入れて gzip し、`index.json` を書きます。`--stage-only` は地域ごとの工程だけ、`--finish-only` は全体の工程だけ（途中のファイルを使う）。
+- 境の確かめ: 2 つの地域の区画に入る辺（境をまたぐ辺）は、両側の地域で番号・両端の節点・長さ・通れる手段・速さ・結び付く事故が同じかを突き合わせ、1 本でも違えば例を出して終了コード 1 で止まります（区画ファイルも `index.json` も書きません）。広げ幅が足りず、片側で交差点が見えないと起きます。
+- `--area` も同じ工程を 1 つの地域（`stage/area-<名前>/`）として通ります。`places.json` を作るのは `--area` のときだけです。
 
 - 作業の場所: 元データ・絞った PBF・出力は、リポジトリの外の **作業の場所**（既定 `/Volumes/4TB/SafeRoute/`。環境変数 `SAFEROUTE_WORK` で変える）に置きます。作業の場所が無い（外付けの SSD がつながっていないなど）ときは、作る工程・`tools/devserver.py`・`tools/fetch_osm.sh`・`tools/deploy-data.sh` は分かる文を出して止まります。
 - 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年。`<作業の場所>/raw/npa/` に無ければ取得）と、Geofabrik の PBF（`https://download.geofabrik.de/asia/japan/kanto/kanto-latest.osm.pbf` など。`tools/fetch_osm.sh` で `<作業の場所>/raw/osm/` に取る）。
@@ -45,7 +51,7 @@ uv run python -m tools.build.build_data --places-only                     # 地�
   - 事故の番号 = 本票の年 × 10,000,000 ＋ その年の本票のデータ行の番号（1 から）。全国で一意です。
   - `places.json` … 地名（`formatVersion` 1、下の節）。
 - 次のときは、何も書かずに終了コード 1 で止まります: 1 ファイルが 25 MiB 以上（区画は圧縮後の大きさ）・ファイル数が 20,000 を超える（[Cloudflare Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）、結び付かない事故が出す区画の事故の 1 割を超える、区切りの最初の節点の way の中での位置が 4096 以上（辺の番号が足りない。OSM の way は節点 2,000 個まで）。作業の場所が無いときは終了コード 2 で止まります。
-- 試し（神奈川県）の注意: PBF は作る範囲を四方に 0.15 度広げて読み、道に寄せる先の連結成分もその中で数えます（設計は「PBF 全体で数える」。自主基準の表）。範囲の境で、使う way の一部が読んだ範囲の外にある右左折禁止は落ち、その件数を表示します。結び付かない事故は都道府県コードごとにも表示します。
+- 試し（神奈川県、`--area`）の注意: PBF は作る範囲を四方に広げて読みます（自主基準の表）。道に寄せる先の連結成分は、出す区画に入る辺だけで数えます。範囲の境で、使う way の一部が読んだ範囲の外にある右左折禁止は落ち、その件数を表示します。結び付かない事故は都道府県コードごとにも表示します。
 
 - 神奈川県の試し（2026-12-08、`kanto-latest.osm.pbf` 530 MB → 絞った PBF 149,607,045 バイト、この Mac。`/usr/bin/time -l .venv/bin/python -m tools.build.build_data --area kanagawa`）:
   - 時間 315.86 秒（版 20261208053352、絞った PBF を使い回したとき。絞り込みは初回だけ別に約 1〜2 分）。最大 RSS 3.38 GB。

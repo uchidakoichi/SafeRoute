@@ -13,11 +13,13 @@
 
 地名（place_elements）は藤沢版の Overpass の問い合わせ（out center tags と out geom）と同じものを取る。
 """
+import json
 import os
 
 import osmium
 
 from .config import PLACE_KINDS
+from .mesh import mesh_code
 
 _MEMBER_TYPE = {"n": "node", "w": "way", "r": "relation"}
 _ADMIN_LEVELS = ("7", "8")
@@ -98,6 +100,24 @@ def ensure_filtered(src) -> str:
     if not (os.path.exists(dst) and os.path.getmtime(dst) > os.path.getmtime(str(src))):
         prefilter(src, dst)
     return dst
+
+
+def region_codes(path) -> dict:
+    """PBF の node が入る 1 次区画のコード → node の数。<PBF>.regions.json に覚え、PBF より新しければ使い回す。"""
+    path = str(path)
+    cache = path + ".regions.json"
+    if os.path.exists(cache) and os.path.getmtime(cache) > os.path.getmtime(path):
+        with open(cache, encoding="utf-8") as f:
+            return json.load(f)
+    counts = {}
+    for n in osmium.FileProcessor(path, osmium.osm.NODE):
+        loc = n.location
+        if loc.valid():
+            c = mesh_code(loc.lat, loc.lon)[:4]
+            counts[c] = counts.get(c, 0) + 1
+    with open(cache, "w", encoding="utf-8") as f:
+        json.dump(counts, f, sort_keys=True)
+    return counts
 
 
 def _highway_filter():

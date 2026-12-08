@@ -9,9 +9,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.mesh import mesh_code  # noqa: E402
+from build.components import snap_components  # noqa: E402
 from build.meshout import (  # noqa: E402
-    SECTIONS, build_meshes, decode_mesh, encode_mesh, gzip_mesh, meshes_in_bbox, read_mesh, snap_components,
-    write_dataset,
+    SECTIONS, build_meshes, decode_mesh, encode_mesh, gzip_mesh, meshes_in_bbox, read_mesh, write_dataset,
 )
 from build.osm import BIKE_BWD, BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
 
