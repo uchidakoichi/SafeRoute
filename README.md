@@ -1,4 +1,4 @@
-# SafeRoute 藤沢
+# 安全ナビ（SafeRoute）
 
 公開先: https://anzennavi.pages.dev/ （Cloudflare Pages、2026-12-08 から。それまでの https://saferoute.uchidakoichi.workers.dev は旧公開先）
 
