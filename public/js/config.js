@@ -10,13 +10,19 @@ export const DEFAULT_CATEGORIES = { foot: 1, bike: 2, car: 7 };
 export const FORMAT_VERSION = 2;
 // places.json（地名）の形式は 1 のまま（設計 §10.5）
 export const PLACES_FORMAT_VERSION = 1;
-// index.json の置き場所（末尾は /）。区画は DATA_BASE + dataVersion + "/m/<区画>.bin"。
-// 公開先のデータ用プロジェクトの URL は Task 5 で決める。手元では build/data/ を別に配る。
-export const DATA_BASE = "data/";
+// index.json・places.json の置き場所（末尾は /）。区画は DATA_BASE + dataVersion + "/m/<区画>.bin"。
+// 手元（localhost）では tools/devserver.py が build/data/ を /data/ で配る。公開先は別の Cloudflare Pages（データ用）。
+// Worker の中でも同じ値になるよう、手元は根からの絶対パスにする（相対だと Worker の置き場所から数えてしまう）。
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "::1"];
+const host = typeof location !== "undefined" && location ? location.hostname : "localhost";
+export const DATA_BASE = LOCAL_HOSTS.includes(host) ? "/data/" : "https://anzennavi-data.pages.dev/";
 // 経路の長さの上限（KansuiNavi NK-10 に合わせた自主基準）: 直線 alwaysKm までは必ず受け付ける。
 // 超えるときは直線 maxKm 以内かつ読む区画の大きさ（index.json の値）の合計が maxBytes 以内なら受け付ける。
 export const LONG_ROUTE = { alwaysKm: 40, maxKm: 112, maxBytes: 16700000 };
 // 辺の flags（FWD は from→to）
 export const FLAG = { FOOT: 1, BIKE_FWD: 2, BIKE_BWD: 4, CAR_FWD: 8, CAR_BWD: 16 };
-// 範囲（南・西・北・東）。tools/build/config.py の BBOX と同じ値
-export const BBOX = [35.28, 139.39, 35.45, 139.54];
+// 事故の点を地図に出す最小の拡大（Leaflet の zoom）と、一度に読む区画の数の上限。自主基準
+export const ACCIDENT_MIN_ZOOM = 14;
+export const ACCIDENT_MAX_MESHES = 12;
+// 初めて開いたときの地図（日本全体）
+export const DEFAULT_VIEW = { lat: 36.5, lon: 138.0, zoom: 5 };

@@ -59,3 +59,18 @@ export function nearestNode(index, graph, mode, lat, lon, maxM) {
   }
   return best >= 0 && bestD <= maxM ? { node: best, distM: bestD } : null;
 }
+
+// ルート（辺と向きの並び）の線の座標 [[lat, lon], ...]。graph は MeshStore の graph
+export function routeLatLngs(graph, route) {
+  const { geomStart } = graph.edge;
+  const g = graph.geom;
+  const pts = [];
+  route.edges.forEach((e, i) => {
+    const seg = [];
+    for (let k = geomStart[e]; k < geomStart[e + 1]; k += 2) seg.push([g[k], g[k + 1]]);
+    if (route.dirs[i] === -1) seg.reverse();
+    // 前の辺の終わりと同じ点は重ねない
+    for (let j = pts.length ? 1 : 0; j < seg.length; j++) pts.push(seg[j]);
+  });
+  return pts;
+}

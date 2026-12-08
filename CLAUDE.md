@@ -14,13 +14,13 @@ uv run python -m unittest discover -s tests/python   # Python のテスト（pyp
 python3 -m unittest discover -s tests/python     # osmium なしで動かす（PBF のテストは飛ばす）
 node --test tests/js/router.test.mjs             # JS を 1 ファイルだけ
 python3 -m unittest tests.python.test_osm        # Python を 1 モジュールだけ
-python3 -m http.server 8765 -d public            # 手元で動かす
+python3 tools/devserver.py                       # 手元で動かす（public/ を /、build/data/ を /data/ で配る。ポート 8765）
 npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.pages.dev）へ出す（wrangler.jsonc。ユーザーのログインが要る）
 ```
 
 ## データの流れ
 
-警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`build_data.py` 入口）→ `build/data/`（git に入れない）の `index.json` と `<dataVersion>/m/<区画コード>.bin`（形式は `docs/data-format-v2.md` が正）。地名検索は `places.py` が PBF の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js` が読み込んで検証 → `router.js`（DOM に触れない純粋関数。辺の状態で探すダイクストラ、右左折禁止を反映）→ `map.js`（Leaflet の描画）と `app.js`（画面の組み立て）。
+警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`build_data.py` 入口）→ `build/data/`（git に入れない）の `index.json` と `<dataVersion>/m/<区画コード>.bin`（形式は `docs/data-format-v2.md` が正）。地名検索は `places.py` が PBF の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js`（検証）と `meshstore.js`（必要な区画だけ読んで道路網へ足す）→ `router.js`（DOM に触れない。辺の状態で探す A*、右左折禁止を反映）。この探索は `worker.js`（Worker）が持ち、`app.js` が postMessage で頼む → `map.js`（Leaflet の描画。事故の点は拡大 14 以上のとき見えている区画の分だけ）と `app.js`（画面の組み立て）。データは `config.js` の `DATA_BASE` から読む（手元は `/data/`、公開先は別の Pages プロジェクト）。
 
 ## 守ること
 
@@ -32,4 +32,4 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまで（Cloudflare Pages の上限）。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js` だけ。上げるときは `CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` が確かめる。
-- 使う人の位置も検索語も送らない。地名の検索は `places.json` を端末の中で引く（`places.js`）。外へ出るのは地図タイルの取得（国土地理院）だけ。
+- 使う人の位置も検索語も送らない。地名の検索は `places.json` を端末の中で引く（`places.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイルの取得（データの配信元。どの区画かは届く）だけ。

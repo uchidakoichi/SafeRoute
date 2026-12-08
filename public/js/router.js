@@ -2,6 +2,7 @@
 import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE } from "./config.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
+import { DataVersionChanged } from "./meshstore.js";
 
 const ALL_CATEGORIES = 7;
 const MAX_HALVINGS = 6;
@@ -141,11 +142,7 @@ async function need(store, budget, code) {
 }
 
 function versionCheck(store, graph) {
-  if (store.graph !== graph) {
-    const err = new Error("data version changed");
-    err.name = "DataVersionChanged";
-    throw err;
-  }
+  if (store.graph !== graph) throw new DataVersionChanged();
 }
 
 // A*。fromNode・toNode は store.graph の中の位置（読んである節点）。節点を広げる前に、その家の区画を読む。
@@ -294,7 +291,7 @@ export async function planRoutes(store, req, { longRoute = LONG_ROUTE } = {}) {
     try {
       return await plan(store, req, longRoute);
     } catch (err) {
-      if (err && err.name === "DataVersionChanged" && attempt === 0) continue;
+      if (err instanceof DataVersionChanged && attempt === 0) continue;
       throw err;
     }
   }

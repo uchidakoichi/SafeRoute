@@ -1,12 +1,10 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_LEVELS } from "./config.js";
-import { loadSettings, saveSettings, withMode } from "./settings.js";
-import { loadData } from "./data.js";
-import { planRoutes, sameRoute } from "./router.js";
+import { CATEGORY, SAFETY_LEVELS, ACCIDENT_MAX_MESHES } from "./config.js";
+import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
-import { createMap } from "./map.js";
+import { createMap, visibleMeshCodes } from "./map.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -31,10 +29,46 @@ const state = {
   settings: loadSettings(),
   points: { from: null, to: null }, // {lat, lon, label}
   pick: null, // "from" | "to" | null
-  graph: null,
+  ready: false, // index.json を読めて、探せる
+  meta: null, // {dataVersion, years, builtAt, osmTimestamp}
 };
 
 let view;
+
+// ---------- 探索の Worker ----------
+// 要求ごとに番号を付け、返事を待つ。Worker が落ちたら待っている要求をすべて失敗にする
+let worker = null;
+let nextId = 1;
+const waiting = new Map();
+
+function failAll(err) {
+  for (const w of waiting.values()) w.reject(err);
+  waiting.clear();
+}
+
+function ask(msg) {
+  if (!worker) {
+    worker = new Worker("js/worker.js", { type: "module" });
+    worker.onmessage = (e) => {
+      const { id, type, res, key, message } = e.data;
+      const w = waiting.get(id);
+      if (!w) return;
+      waiting.delete(id);
+      if (type === "result") w.resolve(res);
+      else w.reject(Object.assign(new Error(message), { key }));
+    };
+    worker.onerror = (e) => {
+      console.error("worker error:", e.message);
+      failAll(new Error("worker failed"));
+      worker = null;
+    };
+  }
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    worker.postMessage({ id, ...msg });
+  });
+}
 
 // ---------- 文言の流し込み ----------
 function fillText() {
@@ -98,12 +132,12 @@ async function geoStatus() {
 }
 
 async function openAbout() {
-  const meta = state.graph && state.graph.meta;
+  const meta = state.meta;
   const rows = [
     [S.aboutVersion, VERSION],
     [S.aboutDataYears, meta ? S.aboutYears(meta.years) : S.aboutDataUnknown],
-    [S.aboutBuiltAt, meta ? meta.builtAt : S.aboutDataUnknown],
-    [S.aboutOsm, meta ? meta.osmTimestamp : S.aboutDataUnknown],
+    [S.aboutBuiltAt, meta && meta.builtAt ? meta.builtAt : S.aboutDataUnknown],
+    [S.aboutOsm, meta && meta.osmTimestamp ? meta.osmTimestamp : S.aboutDataUnknown],
     [S.aboutGeo, await geoStatus()],
   ];
   const list = $("#about-list");
@@ -144,7 +178,7 @@ function setSettings(next) {
   state.settings = next;
   if (!saveSettings(next)) showError(S.settingsNotSaved);
   renderSettings();
-  if (state.points.from && state.points.to && state.graph) runSearch();
+  if (state.points.from && state.points.to && state.ready) runSearch();
 }
 
 function bindSettings() {
@@ -181,8 +215,8 @@ function setPoint(which, p) {
   state.points[which] = p;
   state.pick = null;
   renderPoints();
-  if (state.points.from && state.points.to && state.graph) runSearch();
-  else clearResult();
+  if (state.points.from && state.points.to && state.ready) runSearch();
+  else { searchSeq++; clearResult(); }
 }
 
 function bindPoints() {
@@ -203,7 +237,7 @@ function bindPoints() {
     const { from, to } = state.points;
     state.points = { from: to, to: from };
     renderPoints();
-    if (state.points.from && state.points.to && state.graph) runSearch();
+    if (state.points.from && state.points.to && state.ready) runSearch();
   });
 }
 
@@ -305,30 +339,39 @@ function fillRow(row, route) {
   $(".c-acc", row).textContent = S.accidentsCell(route.accidentCount, route.fatalCount);
 }
 
-function runSearch() {
+let searchSeq = 0;
+
+async function runSearch() {
   const { from, to } = state.points;
-  if (!state.graph) return;
+  if (!state.ready) return;
   if (!from || !to) { clearResult(); setStatus(S.needPoints); return; }
+  const seq = ++searchSeq;
   setStatus(S.finding);
   $("#find").disabled = true;
-  // 「探しています」を描いてから計算する
-  requestAnimationFrame(() => setTimeout(() => {
-    let r;
-    try {
-      r = planRoutes(state.graph, {
+  let r;
+  try {
+    r = await ask({
+      type: "plan",
+      req: {
         mode: state.settings.mode,
-        from, to,
+        from: { lat: from.lat, lon: from.lon },
+        to: { lat: to.lat, lon: to.lon },
         categories: state.settings.categories,
         safetyLevel: state.settings.safetyLevel,
-      });
-    } catch (err) {
-      setStatus("");
-      throw err; // window.onerror が画面に文を出す
-    } finally {
-      $("#find").disabled = !state.graph;
-    }
-    showResult(r);
-  }, 0));
+      },
+    });
+  } catch (err) {
+    if (seq !== searchSeq) return;
+    console.error("plan failed:", err);
+    clearResult();
+    setStatus("");
+    showError(S[err && err.key] || S.unexpectedError);
+    $("#find").disabled = !state.ready;
+    return;
+  }
+  if (seq !== searchSeq) return; // 後から出した探索がある
+  $("#find").disabled = !state.ready;
+  showResult(r);
 }
 
 function showResult(r) {
@@ -338,15 +381,17 @@ function showResult(r) {
     const text = r.status === "snapFailedFrom" ? S.snapFailedFrom(mode)
       : r.status === "snapFailedTo" ? S.snapFailedTo(mode)
       : r.status === "same" ? S.same
+      : r.status === "outOfArea" ? S.outOfArea[r.side === "to" ? "to" : "from"]
+      : r.status === "tooFar" ? S.tooFar
       : S.unreachable;
     setStatus(text);
     return;
   }
   setStatus("");
   // 避け方を弱めた結果が最短と同じ道順なら、同じルートとして 1 本だけ描く
-  const same = sameRoute(r.shortest, r.safer);
-  const safer = same ? r.shortest : r.safer;
-  view.showRoutes(state.graph, r.shortest, safer);
+  const same = r.same;
+  const safer = r.safer;
+  view.showRoutes(r.shortest.latlngs, safer.latlngs, same);
   fillRow($("#row-shortest"), r.shortest);
   fillRow($("#row-safer"), safer);
   setMapStatus(same ? S.mapSummarySame(r.shortest) : S.mapSummary(r.shortest, safer));
@@ -359,6 +404,43 @@ function showResult(r) {
   }
   addNote(S.accidentsNote);
   $("#result").hidden = false;
+}
+
+// ---------- 事故の点（拡大したとき、見えている区画の分だけ） ----------
+let accSeq = 0;
+
+async function updateAccidents() {
+  const on = $("#acc-toggle").checked;
+  const hint = $("#acc-hint");
+  const seq = ++accSeq;
+  if (!on || !state.ready) { view.showAccidentLayer(false); hint.hidden = true; return; }
+  if (!view.canShowAccidents()) {
+    view.showAccidentLayer(false);
+    hint.textContent = S.accidentZoomHint;
+    hint.hidden = false;
+    return;
+  }
+  const codes = visibleMeshCodes(view.map.getBounds(), ACCIDENT_MAX_MESHES);
+  if (!codes) {
+    view.showAccidentLayer(false);
+    hint.textContent = S.accidentTooWide;
+    hint.hidden = false;
+    return;
+  }
+  hint.textContent = S.accidentLoading;
+  hint.hidden = false;
+  try {
+    const res = await ask({ type: "accidents", codes });
+    if (seq !== accSeq) return;
+    view.setAccidents(res.accidents, res.dataVersion);
+    view.showAccidentLayer(true);
+    hint.hidden = true;
+  } catch (err) {
+    if (seq !== accSeq) return;
+    console.error("accidents failed:", err);
+    hint.hidden = true;
+    showError(S[err && err.key] || S.unexpectedError);
+  }
 }
 
 // ---------- 起動 ----------
@@ -383,7 +465,11 @@ function buildTable() {
 async function start() {
   fillText();
   buildTable();
-  view = createMap($("#map"), { onClick: onMapClick });
+  view = createMap($("#map"), {
+    onClick: onMapClick,
+    view: loadView(),
+    onMove: () => { saveView(view.getView()); updateAccidents(); },
+  });
   renderSettings();
   renderPoints();
   bindSettings();
@@ -393,21 +479,22 @@ async function start() {
   $("#about-changelog").addEventListener("toggle", (e) => { if (e.target.open) loadChangelog(); });
   $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
   $("#acc-toggle").addEventListener("change", (e) => {
-    view.setAccidentsVisible(e.target.checked, state.graph && state.graph.accidents);
     $("#acc-legend").hidden = !e.target.checked;
+    updateAccidents();
   });
   $("#find").disabled = true;
   $("#acc-toggle").disabled = true;
   setStatus(S.loadingData);
   try {
-    state.graph = await loadData();
+    state.meta = await ask({ type: "init" });
   } catch (err) {
     console.error("data load failed:", err);
     setStatus("");
     showError(S[err && err.key] || S.dataLoadFailed);
     return;
   }
-  $("#notice").textContent = S.notice(state.graph.meta.years);
+  state.ready = true;
+  $("#notice").textContent = S.notice(state.meta.years);
   $("#find").disabled = false;
   $("#acc-toggle").disabled = false;
   setStatus("");

@@ -2,17 +2,17 @@
 
 公開先: https://anzennavi.pages.dev/ （Cloudflare Pages、2026-12-08 から。それまでの https://saferoute.uchidakoichi.workers.dev は旧公開先）
 
-藤沢市内で、出発地と目的地のあいだの「最短のルート」と「過去の人身事故を避けるルート」を地図に並べて出す静的な Web アプリです。ビルド工程も npm の依存もありません（外部の部品は Leaflet だけ）。
+出発地と目的地のあいだの「最短のルート」と「過去の人身事故を避けるルート」を地図に並べて出す静的な Web アプリです。いまは試しの間で、**神奈川県とその周りだけ**で使えます（全国版は準備中）。ビルド工程も npm の依存もありません（外部の部品は Leaflet だけ）。
 
 過去の人身事故のデータ（2019〜2025年）に基づく目安で、安全を保証するものではありません。
 
 ## 動かす
 
 ```
-python3 -m http.server 8765 -d public
+python3 tools/devserver.py        # 標準ライブラリだけ。--port で変えられる
 ```
 
-http://localhost:8765/ を開きます。
+http://localhost:8765/ を開きます。`public/` を `/` で、`build/data/`（データの作り直しの出力）を `/data/` で配ります。公開先ではデータは別の Cloudflare Pages（`https://anzennavi-data.pages.dev/`、まだ出していません）から読みます。どちらを読むかは `public/js/config.js` の `DATA_BASE`（localhost のときだけ `/data/`）。データ側に置く `_headers` は `tools/data-site/_headers`。
 
 ## テスト
 
@@ -83,6 +83,10 @@ uv run python -m tools.build.build_data --places-only                     # 地�
 | --- | --- | --- | --- |
 | 作る範囲（南・西・北・東） | kanagawa: 35.12, 138.91, 35.68, 139.80 | 神奈川県の外形をおおまかに囲んだ四角（東京・静岡・山梨の一部も入る）。出すのは、この四角に掛かる区画（2 次メッシュ）だけ | `tools/build/config.py` `AREAS` |
 | PBF を読む範囲の広げ幅（**試しの間だけ**） | 0.15 度（四方） | 設計（§10-1）は「連結成分は入力の PBF 全体で数える」。神奈川県の試しでは関東全体を一度に読まず、作る範囲をこれだけ広げて読み、連結成分もその中で数える（区画 1 つより広く、境の道が切れないようにした）。全国分では使わない | `tools/build/config.py` `READ_MARGIN_DEG` |
+| 長い経路の上限 | 直線 40 km までは必ず探す。40 km を超え 112 km までは、読む区画の大きさ（`index.json` の値の合計、圧縮前）が 16.7 MB（16,700,000 バイト）以内なら探す。112 km を超えると探さない | 一度に読む量を抑えるため。KansuiNavi の NK-10 に合わせた。神奈川県の試しでは、区画 1 つが 3〜8 MB のため、40 km を超える経路はほとんど「遠すぎる」になる | `public/js/config.js` `LONG_ROUTE` |
+| 事故の点を出す拡大と区画数 | 地図の拡大が 14 以上のとき、見えている範囲に掛かる区画（12 まで）の事故だけ | 全国の事故を一度に読まないため | `public/js/config.js` `ACCIDENT_MIN_ZOOM`・`ACCIDENT_MAX_MESHES` |
+| 初めて開いたときの地図 | 緯度 36.5・経度 138.0・拡大 5（日本全体）。2 回目からは前回の位置 | 全国向けの最初の画面として決めた | `public/js/config.js` `DEFAULT_VIEW` |
+| 試しの対応範囲 | 神奈川県（とその周りの区画）だけ | 全国分のデータは作っていない（このページ「データの作り直し方」の試し）。範囲外の場所は「まだ使えません」と出す | `build/data/index.json` の区画の一覧 |
 | 区画ファイルの大きさの目安 | 8 MB 以下（神奈川県の試しの目標。止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（16.7 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |
 | 道に寄せる先にする連結成分の大きさ | 節点 5,000 以上（手段ごと、向きを無視して数える） | 全国では本州・北海道・九州・四国・沖縄本島などが別の成分になるため、「いちばん大きな成分だけ」をやめ、小さな島（駐車場の中の道など）だけを外す目安 | `tools/build/config.py` `SNAP_MIN_COMPONENT` |
 | 事故を辺に結び付ける半径 r | 20 m | 事故の位置の誤差と道の幅を見込んだ目安。1 件の事故は、半径内にある**すべての**辺に結び付ける（手段の区別なし。交差点の事故は、そこに集まるどの道にも重さとして効く）。ルートの件数は同じ事故を 1 回だけ数える | `tools/build/config.py` `ATTACH_RADIUS_M` |
@@ -121,7 +125,7 @@ uv run python -m tools.build.build_data --places-only                     # 地�
 
 ## プライバシー
 
-検索語も現在地も、選んだ地点も、作り手のサーバーへは送りません（このアプリに作り手のサーバーはありません）。地名の検索は、アプリに入れた `places.json` を端末の中で引くので、検索語はどこへも送りません。ただし地図の画像は国土地理院から読み込むので、表示している範囲のタイルの取得は国土地理院に届きます。設定はブラウザの localStorage に保存します。
+検索語も現在地も、選んだ地点も、作り手のサーバーへは送りません。道路と事故のデータは、約10 km四方の「区画」のファイルとして、データの配信元（Cloudflare Pages、`anzennavi-data.pages.dev`）から必要な分だけ読みます。**どの区画のファイルを読んだか（＝出発地・目的地・表示している範囲のおおよその場所）は、配信元に届きます**（正確な地点や検索語は届きません）。地名の検索は `places.json` を端末の中で引くので、検索語はどこへも送りません。地図の画像は国土地理院から読み込むので、表示している範囲のタイルの取得は国土地理院に届きます。設定はブラウザの localStorage に保存します。
 
 ## 版と更新履歴
 
@@ -137,4 +141,4 @@ npx wrangler pages deploy
 
 プロジェクトは 2026-12-08 に `npx wrangler pages project create anzennavi --production-branch main --force` で作りました（wrangler 4.171 は `--force` が無いと Workers 側へ回して失敗したため。作った後は `--force` は要りません）。
 
-初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまでが条件です（[Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）。データ（`build/data/`）は `public/` の外にあるので、アプリと一緒には出ません。
+初回は Cloudflare のアカウントでのログインが要ります。1 ファイル 25 MiB 未満・1 サイト 20,000 ファイルまでが条件です（[Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）。データ（`build/data/`）は `public/` の外にあるので、アプリと一緒には出ません。データは別の Pages プロジェクト `anzennavi-data` に、`tools/data-site/_headers` を添えて出します（Task 6）。
