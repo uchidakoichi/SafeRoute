@@ -46,6 +46,15 @@ for (const mode of ["foot", "bike", "car"]) {
     "区画", r.stats.meshes, "bytes", r.stats.bytes, "bytesRead", s.bytesRead, ms + "ms");
 }
 
+console.log("\n## 1b. 新横浜まで（車、安全重視度 中）");
+for (const [a, b] of [["横浜", "新横浜"], ["川崎", "新横浜"]]) {
+  const { r, s, ms } = await run(a, b, "car");
+  const st = r.stats ? `区画 ${r.stats.meshes} / ${r.stats.bytes} B` : "-";
+  const f = (x) => `${(x.distanceM / 1000).toFixed(2)} km / ${x.accidentCount} 件`;
+  console.log(`${a}→${b} car ${r.status}${r.reason ? " (" + r.reason + ")" : ""} ${st} bytesRead ${s.bytesRead} ${ms}ms`,
+    r.status === "ok" ? `最短 ${f(r.shortest)} 安全 ${f(r.safer)}` : "");
+}
+
 console.log("\n## 2. 区画の境目をまたぐ経路: A* と全区画を読んだ上の Dijkstra の費用");
 async function fullStore() {
   const s = fresh(); await s.loadIndex();
@@ -92,7 +101,8 @@ function dijkstra(g, mode, from, to, cats, safety) {
   return null;
 }
 const snapIdx = buildNodeIndex(full.graph);
-const nodeOf = (mode, n) => nearestNode(snapIdx, full.graph, mode, P[n][0], P[n][1], 300).node;
+// 目的地は出発地と同じ成分にだけ寄せる（router.js と同じ）
+const snapOf = (mode, n, comp = 0) => nearestNode(snapIdx, full.graph, mode, P[n][0], P[n][1], 300, comp);
 const crossPairs = [["藤沢", "大船"], ["藤沢", "茅ヶ崎"], ["藤沢", "鎌倉"], ["藤沢", "湘南台"], ["横浜", "新横浜"], ["厚木", "平塚"], ["川崎", "新横浜"]];
 let bad = 0;
 for (const [a, b] of crossPairs) {
@@ -101,7 +111,8 @@ for (const [a, b] of crossPairs) {
     const cats = DEFAULT_CATEGORIES[mode];
     const s = fresh(); await s.loadIndex();
     // 点を寄せる先は全区画の道路網で決め、OSM の node ID で遅延の store の節点へ直す
-    const fa = nodeOf(mode, a), fb = nodeOf(mode, b);
+    const sa = snapOf(mode, a), sb = snapOf(mode, b, sa.comp);
+    const fa = sa.node, fb = sb.node;
     const ida = full.graph.nodeId[fa], idb = full.graph.nodeId[fb];
     const ha = full.graph.nodeHome[fa], hb = full.graph.nodeHome[fb];
     await s.ensure(String(ha).padStart(6, "0")); await s.ensure(String(hb).padStart(6, "0"));
