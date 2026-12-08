@@ -65,6 +65,17 @@ def unattached_exceeds(total, unattached, limit=0.10):
     return total > 0 and unattached > total * limit
 
 
+def sum_unattached_by_pref(metas):
+    """地域ごとの meta の unattachedByPref（コード → [結び付かなかった, 区画内の事故]）を全地域で足す。"""
+    agg = {}
+    for m in metas:
+        for c, (u, t) in (m.get("unattachedByPref") or {}).items():
+            a = agg.setdefault(c, [0, 0])
+            a[0] += u
+            a[1] += t
+    return agg
+
+
 def _download(url, path):
     req = urllib.request.Request(url, headers={"User-Agent": "SafeRoute-build"})
     tmp = path + ".part"
@@ -248,6 +259,9 @@ def main(argv=None):
     if not 0 <= args.margin < 2:
         _err("--margin は 0 以上 2 未満の度数で指定してください（%r）" % args.margin)
         return 2
+    if not 0 <= args.unattached_limit <= 1:
+        _err("--unattached-limit は 0 以上 1 以下の割合で指定してください（%r）" % args.unattached_limit)
+        return 2
     try:
         work = work_dir()
     except WorkDirMissing as e:
@@ -329,17 +343,12 @@ def main(argv=None):
     if len(metas) > 1:
         print("事故 出す区画の中（全地域）%d / 結び付かなかった %d（%.1f%%）" % (total, un, 100.0 * un / total if total else 0.0))
     if len(metas) > 1:
-        agg = {}
-        for m in metas:
-            for c, (u, t) in (m.get("unattachedByPref") or {}).items():
-                a = agg.setdefault(c, [0, 0])
-                a[0] += u
-                a[1] += t
+        agg = sum_unattached_by_pref(metas)
         for c in sorted(agg, key=lambda c: (-agg[c][0], c)):
             print("全地域 結び付かなかった事故 都道府県コード %s: %d / %d 件" % (c, agg[c][0], agg[c][1]))
     if unattached_exceeds(total, un, args.unattached_limit):
         _err("結び付かなかった事故が全体の %s を超えています（%.1f%%）" % (
-            "1 割" if args.unattached_limit == 0.10 else "%.0f%%" % (100.0 * args.unattached_limit),
+            "1 割" if args.unattached_limit == 0.10 else "%.1f%%" % (100.0 * args.unattached_limit),
             100.0 * un / total))
         return 1
 

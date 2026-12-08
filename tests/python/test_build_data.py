@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import build.build_data as build_data  # noqa: E402
-from build.build_data import unattached_exceeds  # noqa: E402
+from build.build_data import sum_unattached_by_pref, unattached_exceeds  # noqa: E402
 from build.meshout import decode_mesh, read_mesh  # noqa: E402
 from test_pbf import TINY, overpass_from_xml  # noqa: E402
 
@@ -163,6 +163,48 @@ class CliTest(unittest.TestCase):
         self.assertFalse(unattached_exceeds(100, 10))
         self.assertTrue(unattached_exceeds(100, 11))
         self.assertFalse(unattached_exceeds(0, 0))
+
+    def test_unattached_limit_boundary(self):
+        # ちょうど上限は止めない。1 件超えたら止める
+        self.assertFalse(unattached_exceeds(100, 50, 0.5))
+        self.assertTrue(unattached_exceeds(100, 51, 0.5))
+        self.assertFalse(unattached_exceeds(100, 100, 1.0))
+        self.assertTrue(unattached_exceeds(100, 1, 0.0))
+        self.assertFalse(unattached_exceeds(100, 0, 0.0))
+
+    def test_unattached_limit_relaxed_passes(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out, _ = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d,
+                                          "--unattached-limit", "0.5"], accidents=ON_ROAD + OFF_ROAD)
+            self.assertEqual(code, 0, out)
+            self.assertTrue(os.path.exists(os.path.join(d, "index.json")))
+
+    def test_unattached_limit_message_shows_value(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d,
+                                          "--unattached-limit", "0.125"], accidents=ON_ROAD + OFF_ROAD * 4)
+            self.assertEqual(code, 1)
+        self.assertIn("12.5%", err)
+
+    def test_unattached_limit_range(self):
+        for bad in ("-0.1", "1.5"):
+            with tempfile.TemporaryDirectory() as d:
+                code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d,
+                                              "--unattached-limit", bad])
+                self.assertEqual(code, 2, bad)
+                self.assertEqual(os.listdir(d), [])
+            self.assertIn("--unattached-limit", err)
+
+    def test_sum_unattached_by_pref_across_regions(self):
+        metas = [
+            {"unattachedByPref": {"49": [3, 4], "45": [1, 10]}},
+            {"unattachedByPref": {"49": [2, 2], "30": [0, 5]}},
+            {},  # 古い途中のファイルには無い
+            {"unattachedByPref": None},
+        ]
+        self.assertEqual(sum_unattached_by_pref(metas),
+                         {"49": [5, 6], "45": [1, 10], "30": [0, 5]})
+        self.assertEqual(sum_unattached_by_pref([]), {})
 
 
 if __name__ == "__main__":
