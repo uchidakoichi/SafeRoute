@@ -38,7 +38,7 @@ class Edge:
         self.length_m = length_m
         self.flags = flags
         self.car_kmh = car_kmh
-        # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + その way から切り出した順番（0, 1, 2…）。-1 は未設定
+        # 全国で一意の番号 = way ID × EDGE_IDS_PER_WAY + 区切りの最初の節点の、way の中での位置（0 から）。-1 は未設定
         self.id = id
 
     def _key(self):
@@ -185,15 +185,16 @@ def build_graph(osm: dict, consume: bool = False) -> Graph:
         flags = mode_flags(tags)
         if not flags:
             continue
-        ids = [n for n in w.get("nodes", []) if n in pos]
-        if len(ids) < 2:
+        # way の中での位置も持つ（辺の番号に使う。読む範囲によらず同じ番号にするため）
+        at = [(i, n) for i, n in enumerate(w.get("nodes", [])) if n in pos]
+        if len(at) < 2:
             continue
-        kept.append((wid, ids, flags, _car_kmh(tags)))
+        kept.append((wid, [n for _, n in at], [i for i, _ in at], flags, _car_kmh(tags)))
     ways = w = None  # way の要素（タグ）はもう使わない
 
     # 端点は 2 回数える。2 回以上出る点が道路網の点。
     uses = Counter()
-    for _, ids, _, _ in kept:
+    for _, ids, _, _, _ in kept:
         uses.update(ids)
         uses[ids[0]] += 1
         uses[ids[-1]] += 1
@@ -209,7 +210,7 @@ def build_graph(osm: dict, consume: bool = False) -> Graph:
             g.node_ids.append(nid)
         return index[nid]
 
-    for wid, ids, flags, kmh in kept:
+    for wid, ids, where, flags, kmh in kept:
         start = 0
         for i in range(1, len(ids)):
             if uses[ids[i]] < 2 and i != len(ids) - 1:
@@ -218,10 +219,12 @@ def build_graph(osm: dict, consume: bool = False) -> Graph:
             coords = [pos[n] for n in seg]
             length = sum(haversine_m(coords[k], coords[k + 1]) for k in range(len(coords) - 1))
             pieces = way_edges.setdefault(wid, [])
-            if len(pieces) >= EDGE_IDS_PER_WAY:
-                raise ValueError("way %d が %d 区切りを超えました（辺の番号が足りません）" % (wid, EDGE_IDS_PER_WAY))
+            first = where[start]  # 区切りの最初の節点の、way の中での位置
+            if first >= EDGE_IDS_PER_WAY:
+                raise ValueError("way %d の区切りが位置 %d から始まり、%d 以上です（辺の番号が足りません）" % (
+                    wid, first, EDGE_IDS_PER_WAY))
             g.edges.append(Edge(node_index(seg[0]), node_index(seg[-1]), coords, length, flags, kmh,
-                                wid * EDGE_IDS_PER_WAY + len(pieces)))
+                                wid * EDGE_IDS_PER_WAY + first))
             pieces.append(len(g.edges) - 1)
             start = i
 

@@ -1,12 +1,19 @@
-"""実行入口。data/raw/ の元データ（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 2）を作る。
+"""実行入口。作業の場所（既定 /Volumes/4TB/SafeRoute。環境変数 SAFEROUTE_WORK で変える）の元データ
+（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 2）を作る。
 
-  uv run python -m tools.build.build_data --pbf data/raw/osm/kanto-latest.osm.pbf --area kanagawa
+  uv run python -m tools.build.build_data --area kanagawa
+
+作業の場所 <work> の中:
+  raw/osm/kanto-latest.osm.pbf   既定の PBF（tools/fetch_osm.sh で取る）。--pbf で変えられる
+  raw/npa/honhyo_<年>.csv         本票 CSV（無ければ取る）
+  data/                           出力の既定（--out で変えられる）
+作業の場所が無ければ（SSD がつながっていないなど）止まる。
 
 入力の PBF は、使うものだけに絞った <名前>-filtered.osm.pbf を隣に作って読む（入力より新しければ使い回す）。
 
-出力（既定 build/data/。git に入れない。形式は docs/data-format-v2.md）:
-  index.json                     版・出典・区画コードとファイルの大きさの一覧
-  <dataVersion>/m/<code>.bin     区画ごとの節点・辺・形状・右左折禁止・事故（バイナリ）
+出力（形式は docs/data-format-v2.md）:
+  index.json                     版・出典・区画コードとファイルの大きさ（圧縮後）の一覧
+  <dataVersion>/m/<code>.bin.gz  区画ごとの節点・辺・形状・右左折禁止・事故（バイナリを gzip したもの）
   places.json                    地名（formatVersion 1）
 """
 import argparse
@@ -20,9 +27,11 @@ from .accidents import read_accidents
 from .attach import attach
 from .config import (
     AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
-    YEARS,
+    YEARS, WorkDirMissing, work_dir, work_path,  # noqa: F401（work_path はテストが見る）
 )
-from .meshout import FORMAT_VERSION, LimitError, encode_mesh, iter_meshes, meshes_in_bbox, write_dataset, written_mesh
+from .meshout import (
+    FORMAT_VERSION, LimitError, encode_mesh, gzip_mesh, iter_meshes, meshes_in_bbox, write_dataset, written_mesh,
+)
 from .osm import build_graph
 from .places import build_places, write_places
 
@@ -31,10 +40,7 @@ try:
 except ImportError:  # osmium が無い環境（テストでは差し替える）
     ensure_filtered = place_elements = read_pbf = None
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-RAW_DIR = os.path.join(ROOT, "data", "raw")
-OUT_DIR = os.path.join(ROOT, "build", "data")
-DEFAULT_PBF = os.path.join(RAW_DIR, "osm", "kanto-latest.osm.pbf")
+DEFAULT_PBF_NAME = "kanto-latest.osm.pbf"
 SOURCES = [
     "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成",
     "© OpenStreetMap contributors（ODbL）",
@@ -61,6 +67,7 @@ def _download(url, path):
 def load_accidents(raw_dir, bbox, refresh):
     """本票 CSV（無ければ取得）を読み、bbox の中の事故（番号付き）と年ごとの件数を返す。"""
     accidents, per_year = [], []
+    os.makedirs(raw_dir, exist_ok=True)
     for y in YEARS:
         path = os.path.join(raw_dir, "honhyo_%d.csv" % y)
         if refresh or not os.path.exists(path):
@@ -113,9 +120,9 @@ def _report_unattached(accidents, attached, pref_codes):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pbf", default=DEFAULT_PBF, help="Geofabrik の PBF（既定 %(default)s）")
+    ap.add_argument("--pbf", help="Geofabrik の PBF（既定 <作業の場所>/raw/osm/%s）" % DEFAULT_PBF_NAME)
     ap.add_argument("--area", default="kanagawa", help="作る範囲（config.AREAS の名前）")
-    ap.add_argument("--out", default=OUT_DIR, help="出力先（既定 %(default)s）")
+    ap.add_argument("--out", help="出力先（既定 <作業の場所>/data）")
     ap.add_argument("--refresh", action="store_true", help="本票 CSV を取り直す")
     ap.add_argument("--places-only", action="store_true", help="地名検索のデータ（places.json）だけを作り直す")
     args = ap.parse_args(argv)
@@ -123,6 +130,16 @@ def main(argv=None):
         _err("範囲 %r はありません（%s）" % (args.area, "・".join(sorted(AREAS))))
         return 2
     area = AREAS[args.area]
+    try:
+        work = work_dir()
+    except WorkDirMissing as e:
+        _err(str(e))
+        return 2
+    raw_dir = os.path.join(work, "raw")
+    if args.pbf is None:
+        args.pbf = os.path.join(raw_dir, "osm", DEFAULT_PBF_NAME)
+    if args.out is None:
+        args.out = os.path.join(work, "data")
 
     print("絞り込み: %s" % args.pbf, flush=True)
     pbf = ensure_filtered(args.pbf)
@@ -144,7 +161,7 @@ def main(argv=None):
     read_box = (area[0] - m, area[1] - m, area[2] + m, area[3] + m)
 
     try:
-        accidents, per_year = load_accidents(RAW_DIR, read_box, args.refresh)
+        accidents, per_year = load_accidents(os.path.join(raw_dir, "npa"), read_box, args.refresh)
     except ValueError as e:
         _err("本票 %s" % e)
         return 2
@@ -187,10 +204,13 @@ def main(argv=None):
         return 1
 
     mstats = {}
-    meshes = {}
+    meshes = {}  # 区画コード → gzip したバイト列
+    raw_total = 0
     try:
         for code, mesh in iter_meshes(graph, accidents, edge_acc, codes, SNAP_MIN_COMPONENT, mstats):
-            meshes[code] = encode_mesh(mesh)
+            raw = encode_mesh(mesh)
+            raw_total += len(raw)
+            meshes[code] = gzip_mesh(raw)
     except ValueError as e:
         _err(str(e))
         return 1
@@ -209,8 +229,9 @@ def main(argv=None):
         "maxCarKmh": mstats["maxCarKmh"],
     }
     sizes = sorted(((len(b), c) for c, b in meshes.items()), reverse=True)
-    print("区画 %d（範囲に掛かる区画 %d）/ 合計 %d バイト（%.1f MiB）/ 大きい順 %s" % (
-        len(sizes), len(codes), sum(x for x, _ in sizes), sum(x for x, _ in sizes) / 1048576.0,
+    packed = sum(x for x, _ in sizes)
+    print("区画 %d（範囲に掛かる区画 %d）/ 合計（圧縮後）%d バイト（%.1f MiB。圧縮前 %d バイト、%.1f%%）/ 大きい順 %s" % (
+        len(sizes), len(codes), packed, packed / 1048576.0, raw_total, 100.0 * packed / raw_total if raw_total else 0.0,
         "、".join("%s %d" % (c, x) for x, c in sizes[:3])))
     try:
         index = write_dataset(args.out, index, meshes, {"places.json": dumps(places)}, MAX_FILE_BYTES, MAX_FILES,

@@ -33,6 +33,20 @@ export function parseIndex(obj) {
   return obj;
 }
 
+// 区画ファイルは gzip で置く（<code>.bin.gz）。先頭が gzip の印（1f 8b）のときだけ戻す。
+// 配信側が Content-Encoding を付けてブラウザが既に戻していたら、印は無いのでそのまま返す（二重に戻さない）。
+// 区画ファイルの中身は "ANZM" で始まるので、印と取り違えない。
+export async function gunzipIfNeeded(buf) {
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) return buf;
+  try {
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).arrayBuffer();
+  } catch (err) {
+    throw new DataError("dataCorrupt", `gzip: ${err && err.message}`);
+  }
+}
+
 const HEAD_BYTES = 44;
 const SECTION_COUNT = 20;
 // 区切りの順・型・長さ（見出しの数の名前。null はバイト列）

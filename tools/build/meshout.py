@@ -1,6 +1,7 @@
 """道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのバイナリ（formatVersion 2）に分けて書く。
 
 形式の正は docs/data-format-v2.md。encode_mesh と decode_mesh はその文書と同じにすること。
+置くファイルは encode_mesh の結果を gzip したもの（gzip_mesh、<code>.bin.gz）。読み戻しは read_mesh。
 
 決まり（設計 §6.1・§10）:
 - 節点の「家」の区画 = ファイルに書く座標（µ度 ÷ 1e6）が入る区画（written_mesh）。
@@ -10,6 +11,7 @@
 - 寄せる先の成分の番号（comp）: 手段ごとに、節点数が min_component 以上の成分に、大きい順に 1.. を振る。
   歩きは向きを無視した連結成分、自転車・車は一方通行を守った強連結成分（右左折禁止は見ない。車は carKmh 0 の辺を除く）。
 """
+import gzip
 import math
 import os
 import struct
@@ -445,6 +447,17 @@ def decode_mesh(buf: bytes) -> dict:
     }
 
 
+def gzip_mesh(raw: bytes) -> bytes:
+    """区画ファイル（encode_mesh の結果）を gzip にする。時刻は 0 にして、同じ中身なら同じバイトにする。"""
+    return gzip.compress(raw, compresslevel=9, mtime=0)
+
+
+def read_mesh(path: str) -> dict:
+    """書いた <code>.bin.gz を読み戻す（テストと確かめ用）。"""
+    with open(path, "rb") as f:
+        return decode_mesh(gzip.decompress(f.read()))
+
+
 def _write(path: str, data: bytes) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -459,14 +472,16 @@ def _write(path: str, data: bytes) -> None:
 
 
 def mesh_path(data_version: str, code: str) -> str:
-    return os.path.join(data_version, "m", code + ".bin")
+    return os.path.join(data_version, "m", code + ".bin.gz")
 
 
 def write_dataset(out_dir: str, index: dict, meshes: Dict[str, bytes], extra: Dict[str, bytes],
                   max_file_bytes: int, max_files: int, dumps) -> dict:
-    """区画（符号化済み）を <out>/<dataVersion>/m/<code>.bin、extra を <out>/<name>、最後に <out>/index.json に書く。
+    """区画（gzip_mesh 済み）を <out>/<dataVersion>/m/<code>.bin.gz、extra を <out>/<name>、最後に <out>/index.json
+    に書く。
 
-    上限を超えるときは何も書かずに LimitError。書いた index（meshes = {code: バイト数}）を返す。
+    上限（max_file_bytes は圧縮後のファイルの大きさ）を超えるときは何も書かずに LimitError。
+    書いた index（meshes = {code: 圧縮後のバイト数}）を返す。
     """
     version_dir = os.path.join(out_dir, index["dataVersion"])
     if os.path.exists(version_dir):

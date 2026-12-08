@@ -1,17 +1,24 @@
 # 安全ナビ データ形式 2（formatVersion 2）
 
-作る側は `tools/build/meshout.py`（`encode_mesh`）。読み戻しの参考実装は同じファイルの `decode_mesh`。
+作る側は `tools/build/meshout.py`（`encode_mesh`、置くときは `gzip_mesh` で gzip にする）。読み戻しの参考実装は同じファイルの `decode_mesh`（ファイルからは `read_mesh`）。
 端末の読み込み（`public/js`）は、この文書に合わせて書く。形式を変えるときは、この文書・`encode_mesh`・`decode_mesh`・JS を一緒に直す。
 
 ## 置き場所
 
 ```
 <データの根>/index.json                       毎回確かめる（Cache-Control: no-cache）
-<データの根>/<dataVersion>/m/<区画コード>.bin   版ごとのパス。長く持たせてよい
+<データの根>/<dataVersion>/m/<区画コード>.bin.gz   版ごとのパス。長く持たせてよい
 <データの根>/places.json                      地名（formatVersion 1。README の表）
 ```
 
-作る工程の既定の出力先は `build/data/`（git に入れない）。
+作る工程の既定の出力先は作業の場所の `data/`（既定 `/Volumes/4TB/SafeRoute/data/`。環境変数 `SAFEROUTE_WORK` で作業の場所を変える。git に入れない）。
+
+### 圧縮（gzip）
+
+- 区画ファイルは、下の「区画ファイル」の形式のバイト列を **gzip**（RFC 1952。Python の標準 `gzip`、圧縮の強さ 9、時刻 0）にしたものを `<区画コード>.bin.gz` として置く。
+- 端末は、受け取ったバイト列の先頭 2 バイトが gzip の印（`1f 8b`）のときだけ `DecompressionStream('gzip')` で戻す。配信側が `Content-Encoding: gzip` を付けてブラウザが既に戻していた場合は印が無い（中身は `ANZM` で始まる）ので、そのまま読む。
+- 手元の確認用サーバー（`tools/devserver.py`）は `.bin.gz` を `application/octet-stream` で、`Content-Encoding` を付けずに返す。
+- 1 ファイル 25 MiB 未満（Cloudflare Pages の上限）は、圧縮後の大きさで確かめる。
 
 ## index.json
 
@@ -27,9 +34,9 @@ UTF-8 の JSON で、1 行に書く。
 | `sources` | [文字列] | 出典の表示 |
 | `snapMinComponent` | 数 | 寄せる先の成分の番号を振った成分の最小の節点数（例 5000） |
 | `maxCarKmh` | 数 | 出した区画の中で、車が通れる辺の `carKmh` の最大（整数）。A* の見積もりに使う |
-| `meshes` | {文字列: 数} | 区画コード（6 桁）→ その `.bin` のバイト数（圧縮前）。ここに無い区画はデータが無い |
+| `meshes` | {文字列: 数} | 区画コード（6 桁）→ その `.bin.gz` のバイト数（**圧縮後**。端末が読む量の上限もこの値で数える）。ここに無い区画はデータが無い |
 
-## 区画ファイル `<区画コード>.bin`
+## 区画ファイル `<区画コード>.bin.gz` の中身（gzip を戻したもの）
 
 ### 全体
 
@@ -64,7 +71,7 @@ UTF-8 の JSON で、1 行に書く。
 | 1 | nodeLat | int32 | nNodes | 緯度（μ度 = 度 × 10^6 を四捨五入） |
 | 2 | nodeLon | int32 | nNodes | 経度（μ度） |
 | 3 | nodeComp | uint8 | 3 × nNodes | 寄せる先の成分の番号。節点ごとに 歩き・自転車・車 の順で 3 つ（節点 i の車は `nodeComp[3i + 2]`）。0 = 寄せない、1〜255 = 大きな成分の番号（下の「寄せる先の成分の番号」） |
-| 4 | edgeId | float64 | nEdges | 全国で一意の辺の番号 = way ID × 4096 ＋ way の中の区切りの順番 |
+| 4 | edgeId | float64 | nEdges | 全国で一意の辺の番号 = way ID × 4096 ＋ 区切りの最初の節点の、way の中での位置（0 から。OSM の way の節点の並びで数える）。読む範囲（ほかに読んだ way で区切りが増えるか）によらず、同じ節点から始まる区切りは同じ番号。位置が 4096 以上なら作る工程が止まる（OSM の way は節点 2,000 個まで） |
 | 5 | edgeFrom | uint32 | nEdges | 始点。この区画の節点の位置（0 から） |
 | 6 | edgeTo | uint32 | nEdges | 終点。この区画の節点の位置 |
 | 7 | edgeLen | uint32 | nEdges | 長さ（デシメートル = m × 10 を四捨五入） |

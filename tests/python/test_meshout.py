@@ -1,3 +1,4 @@
+import gzip
 import os
 import struct
 import sys
@@ -9,7 +10,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 from build.mesh import mesh_code  # noqa: E402
 from build.meshout import (  # noqa: E402
-    SECTIONS, build_meshes, decode_mesh, encode_mesh, meshes_in_bbox, snap_components, write_dataset,
+    SECTIONS, build_meshes, decode_mesh, encode_mesh, gzip_mesh, meshes_in_bbox, read_mesh, snap_components,
+    write_dataset,
 )
 from build.osm import BIKE_BWD, BIKE_FWD, CAR_BWD, CAR_FWD, FOOT, Edge, Graph  # noqa: E402
 
@@ -259,6 +261,35 @@ class WriteDatasetTest(unittest.TestCase):
                 write_dataset(d, {"dataVersion": "20261208120000"}, {A: b"x"}, {}, 100, 100, lambda o: b"{}")
             self.assertEqual(os.listdir(os.path.join(d, "20261208120000")), [])
             self.assertFalse(os.path.exists(os.path.join(d, "index.json")))
+
+
+    def test_meshes_are_written_as_bin_gz_with_their_size(self):
+        with tempfile.TemporaryDirectory() as d:
+            packed = gzip_mesh(b"ANZM" + b"\0" * 1000)
+            ix = write_dataset(d, {"dataVersion": "20261208120000"}, {A: packed}, {}, 10 ** 6, 100, lambda o: b"{}")
+            path = os.path.join(d, "20261208120000", "m", A + ".bin.gz")
+            self.assertEqual(os.path.getsize(path), ix["meshes"][A])
+            self.assertEqual(ix["meshes"][A], len(packed))
+            self.assertFalse(os.path.exists(os.path.join(d, "20261208120000", "m", A + ".bin")))
+
+
+class GzipTest(unittest.TestCase):
+    def test_gzip_mesh_roundtrip_and_is_stable(self):
+        raw = encode_mesh(tiny_mesh())
+        packed = gzip_mesh(raw)
+        self.assertEqual(packed[:2], b"\x1f\x8b")
+        self.assertEqual(gzip.decompress(packed), raw)
+        self.assertEqual(gzip_mesh(raw), packed)  # 時刻を入れない（作り直しても同じバイト）
+
+    def test_read_mesh_reads_a_written_file(self):
+        m = tiny_mesh()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, A + ".bin.gz")
+            with open(path, "wb") as f:
+                f.write(gzip_mesh(encode_mesh(m)))
+            got = read_mesh(path)
+        want = decode_mesh(encode_mesh(m))
+        self.assertEqual(got, want)
 
 
 def tiny_mesh(n_acc=1, links=None, geom=None):

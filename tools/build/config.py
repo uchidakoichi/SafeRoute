@@ -1,4 +1,27 @@
 """範囲・年などの自主基準（設計者の判断。公式の根拠なし。公式の根拠がある値にはそう書く）。"""
+import os
+
+# 作業の場所（元データ・絞った PBF・出力）。外付けの SSD。環境変数 SAFEROUTE_WORK で変えられる（設計 §11）
+WORK_ENV = "SAFEROUTE_WORK"
+DEFAULT_WORK = "/Volumes/4TB/SafeRoute"
+
+
+class WorkDirMissing(Exception):
+    pass
+
+
+def work_path() -> str:
+    """作業の場所のパス（あるかどうかは見ない）。"""
+    return os.environ.get(WORK_ENV) or DEFAULT_WORK
+
+
+def work_dir() -> str:
+    """作業の場所。無ければ（SSD がつながっていない・名前の誤り）WorkDirMissing。"""
+    d = work_path()
+    if not os.path.isdir(d):
+        raise WorkDirMissing("作業の場所 %s がありません。外付けの SSD がつながっているか確かめてください"
+                             "（別の場所を使うときは環境変数 %s で指定）" % (d, WORK_ENV))
+    return d
 
 # 作る範囲（南, 西, 北, 東）。出すのは、この四角に掛かる区画（2 次メッシュ）だけ。
 # kanagawa は神奈川県の外形をおおまかに囲んだ四角（設計者の判断。東京・静岡・山梨の一部も入る）
@@ -20,8 +43,9 @@ MAX_FILES = 20000
 YEARS = range(2019, 2026)
 NPA_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/honhyo_{y}.csv"
 
-# 辺の番号 = way ID × この値 + way の中の区切りの順番。1 本の way がこれを超えて区切られたら止める。
-# 設計で決めた番号の形（2^53 未満に収まる）。変えると番号がすべて変わる
+# 辺の番号 = way ID × この値 + 区切りの最初の節点の、way の中での位置。位置がこれ以上なら止める。
+# 設計で決めた番号の形（2^53 未満に収まる）。変えると番号がすべて変わる。OSM の way は節点 2,000 個まで
+# （https://api.openstreetmap.org/api/capabilities の waynodes maximum="2000"、2026-12-08 確認）なので収まる
 EDGE_IDS_PER_WAY = 4096
 
 # どの手段でも通れない highway の値

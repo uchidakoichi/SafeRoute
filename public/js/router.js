@@ -1,5 +1,6 @@
 // ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
-import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE } from "./config.js";
+import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
+  STORE_MAX_RAW_BYTES } from "./config.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
 import { DataVersionChanged } from "./meshstore.js";
@@ -304,7 +305,9 @@ async function plan(store, { mode, from, to, categories, safetyLevel }, longRout
 // 目的地のそばの道が出発地と別の成分にあり、探さずに返した。ok で saferTooFar のときは、事故を避けるルートを
 // 探す途中で読む量の上限に当たったので、safer は最短と同じ。ルートの edges は store.graph の中の位置。
 // 区画が 404 でデータの版が替わっていたら、新しい版で 1 回だけ探し直す。
-export async function planRoutes(store, req, { longRoute = LONG_ROUTE } = {}) {
+// maxRawBytes: 探す前に、読んだ区画の圧縮前の合計がこれを超えていたら捨てて読み直しから（メモリを返すため）。
+export async function planRoutes(store, req, { longRoute = LONG_ROUTE, maxRawBytes = STORE_MAX_RAW_BYTES } = {}) {
+  if (store.rawBytes > maxRawBytes) store.reset();
   for (let attempt = 0; ; attempt++) {
     try {
       return await plan(store, req, longRoute);

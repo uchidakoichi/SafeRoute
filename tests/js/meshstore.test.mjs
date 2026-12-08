@@ -25,7 +25,9 @@ test("index tells which meshes exist", async () => {
   assert.equal(srv.log.index, 1);
   for (const c of codes) assert.equal(store.has(c), true);
   assert.equal(store.has("533946"), false);
-  assert.equal(store.size(codes[0]), meshes.get(codes[0]).byteLength);
+  // index の大きさは圧縮後のバイト数
+  assert.equal(store.size(codes[0]), srv.gz(meshes.get(codes[0])).byteLength);
+  assert.ok(store.size(codes[0]) < meshes.get(codes[0]).byteLength);
   assert.equal(store.maxCarKmh, 36);
 });
 
@@ -37,7 +39,9 @@ test("merging every mesh gives the whole network once", async () => {
   assert.equal(g.nEdges, net.edges.length);
   assert.equal(g.accidents.length, net.accidents.length);
   assert.equal(srv.log.meshes.length, codes.length);
-  assert.equal(store.bytesRead, [...meshes.values()].reduce((s, b) => s + b.byteLength, 0));
+  // bytesRead は送られた量（圧縮後）、rawBytes は戻した量（圧縮前）
+  assert.equal(store.bytesRead, [...meshes.values()].reduce((s, b) => s + srv.gz(b).byteLength, 0));
+  assert.equal(store.rawBytes, [...meshes.values()].reduce((s, b) => s + b.byteLength, 0));
   // 節点・辺・事故の中身
   const byId = new Map(net.edges.map((e) => [e.id, e]));
   for (let e = 0; e < g.nEdges; e++) {
@@ -170,4 +174,44 @@ test("same edge in two meshes keeps one copy and its accident links", async () =
   assert.equal(store.graph.nEdges, 1);
   assert.equal(store.graph.accidents.length, 1);
   assert.equal(store.graph.edge.accStart[1], 1);
+});
+
+test("a mesh already decoded by the server (no gzip mark) is read the same way", async () => {
+  const a = await storeWith();
+  const b = await storeWith({ encoding: "decoded" });
+  for (const c of codes) { await a.store.ensure(c); await b.store.ensure(c); }
+  assert.equal(b.store.graph.nNodes, a.store.graph.nNodes);
+  assert.equal(b.store.graph.nEdges, a.store.graph.nEdges);
+  assert.deepEqual([...b.store.graph.edge.id.subarray(0, b.store.graph.nEdges)],
+    [...a.store.graph.edge.id.subarray(0, a.store.graph.nEdges)]);
+  assert.equal(b.store.rawBytes, a.store.rawBytes);
+});
+
+test("a broken gzip mesh is dataCorrupt and is not merged", async () => {
+  const srv = fakeServer(meshes);
+  const fetchFn = async (url) => {
+    const res = await srv.fetchFn(url);
+    if (!url.endsWith(".bin.gz") || !res.ok) return res;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return { ok: true, status: 200, arrayBuffer: async () => buf.slice(0, 20).buffer }; // 途中で切れた gzip
+  };
+  const store = new MeshStore({ fetchFn, base: srv.base });
+  await store.loadIndex();
+  await assert.rejects(store.ensure(codes[0]), (e) => e instanceof DataError && e.key === "dataCorrupt");
+  assert.equal(store.graph.nNodes, 0);
+  assert.equal(store.rawBytes, 0);
+});
+
+test("reset drops the loaded meshes and their raw byte count", async () => {
+  const { store, srv } = await storeWith();
+  await store.ensure(codes[0]);
+  const old = store.graph;
+  assert.ok(store.rawBytes > 0);
+  store.reset();
+  assert.notEqual(store.graph, old);
+  assert.equal(store.graph.nNodes, 0);
+  assert.equal(store.rawBytes, 0);
+  assert.equal(store.isLoaded(codes[0]), false);
+  await store.ensure(codes[0]);
+  assert.deepEqual(srv.log.meshes, [codes[0], codes[0]]);
 });

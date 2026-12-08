@@ -1,7 +1,7 @@
 // 区画（標準地域メッシュの 2 次区画）を必要な分だけ読み、1 つの道路網へ足していく。
 // DOM に触れない（Worker でも動く）。形式は docs/data-format-v2.md。
 import { DATA_BASE } from "./config.js";
-import { DataError, decodeMesh, parseIndex } from "./data.js";
+import { DataError, decodeMesh, gunzipIfNeeded, parseIndex } from "./data.js";
 import { meshCode } from "./mesh.js";
 
 // 区画が 404 で、index.json を読み直したらデータの版が変わっていた。道路網は空に戻したので、探し直す。
@@ -67,7 +67,7 @@ export class MeshStore {
     this.fetchFn = fetchFn;
     this.base = base;
     this.index = null;
-    this.bytesRead = 0;
+    this.bytesRead = 0; // 送られた量の累計（圧縮後）
     this._reset();
     this._reloadedAt = null; // 404 で index.json を読み直したときの版
   }
@@ -76,7 +76,11 @@ export class MeshStore {
     this.graph = emptyGraph();
     this._loaded = new Set(); // 読んだ区画（数）
     this._pending = new Map();
+    this.rawBytes = 0; // 今の道路網に足した区画の圧縮前の合計
   }
+
+  // 読んだ区画を捨てる（メモリを返すため。探索の途中では呼ばない）
+  reset() { this._reset(); }
 
   get dataVersion() { return this.index ? this.index.dataVersion : null; }
   get maxCarKmh() { return this.index ? this.index.maxCarKmh : 0; }
@@ -128,7 +132,7 @@ export class MeshStore {
   async _load(code) {
     const graph = this.graph;
     const version = this.index.dataVersion;
-    const name = `${version}/m/${code}.bin`;
+    const name = `${version}/m/${code}.bin.gz`;
     const res = await this._get(name);
     if (res && res.status === 404 && this._reloadedAt !== version) {
       // 版が替わって古い区画が消えたかもしれない。index.json を 1 回だけ読み直す
@@ -143,9 +147,12 @@ export class MeshStore {
     } catch (err) {
       throw new DataError("dataLoadFailed", `${name}: ${err && err.message}`);
     }
+    const sent = buf.byteLength;
+    buf = await gunzipIfNeeded(buf);
     if (this.graph !== graph) throw new DataVersionChanged();
     const m = decodeMesh(buf, code);
-    this.bytesRead += buf.byteLength;
+    this.bytesRead += sent;
+    this.rawBytes += buf.byteLength;
     merge(graph, m);
     this._loaded.add(Number(code));
   }

@@ -1,4 +1,5 @@
-// 神奈川の試し測り（node tools/measure/pilot.mjs [build/data]）。fetch の代わりに手元のファイルを読む。
+// 神奈川の試し測り（node tools/measure/pilot.mjs [<作業の場所>/data]）。fetch の代わりに手元のファイルを読む。
+// 作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。区画は .bin.gz（MeshStore が戻す）。
 import fs from "node:fs";
 import path from "node:path";
 import { MeshStore } from "../../public/js/meshstore.js";
@@ -8,7 +9,7 @@ import { meshCode } from "../../public/js/mesh.js";
 import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_CATEGORIES, FLAG } from "../../public/js/config.js";
 import { edgeWeight } from "../../public/js/router.js";
 
-const DIR = path.resolve(process.argv[2] || "build/data");
+const DIR = path.resolve(process.argv[2] || path.join(process.env.SAFEROUTE_WORK || "/Volumes/4TB/SafeRoute", "data"));
 const fetchFn = async (url) => {
   const rel = url.replace(/^.*?\/data\//, "").replace(/^\//, "");
   const f = path.join(DIR, rel);
@@ -132,11 +133,11 @@ console.log("\n## 3. 距離の掃引（安全重視度 中、毎回新しい sto
 const sweep = [["藤沢", "茅ヶ崎"], ["藤沢", "湘南台"], ["藤沢", "鎌倉"], ["藤沢", "厚木"], ["藤沢", "横浜"], ["藤沢", "川崎"], ["藤沢", "平塚"],
   ["藤沢", "横須賀"], ["藤沢", "小田原"], ["横浜", "厚木"], ["横浜", "小田原"], ["川崎", "小田原"], ["川崎", "平塚"], ["橋本", "横須賀"], ["橋本", "小田原"], ["三崎口", "橋本"], ["川崎", "三崎口"], ["秦野", "川崎"]];
 sweep.sort((x, y) => km(...x) - km(...y));
-console.log("組 | 直線km | 手段 | status | 区画 | bytes(index値) | bytesRead | ms");
-for (const [a, b] of sweep) for (const mode of ["car", "foot"]) {
+console.log("組 | 直線km | 手段 | status | 区画 | bytes(index値、圧縮後) | bytesRead(圧縮後) | rawBytes(圧縮前) | ms");
+for (const [a, b] of sweep) for (const mode of km(a, b) > 40 ? ["car", "bike", "foot"] : ["car", "foot"]) {
   const { r, s, ms } = await run(a, b, mode);
   const st = r.stats ? `${r.stats.meshes} | ${mb(r.stats.bytes)} MB` : "- | -";
-  console.log(`${a}→${b} | ${km(a, b).toFixed(1)} | ${mode} | ${r.status} | ${st} | ${mb(s.bytesRead)} MB | ${ms}`);
+  console.log(`${a}→${b} | ${km(a, b).toFixed(1)} | ${mode} | ${r.status}${r.saferTooFar ? " (saferTooFar)" : ""} | ${st} | ${mb(s.bytesRead)} MB | ${mb(s.rawBytes)} MB | ${ms}`);
 }
 
 console.log("\n## 4. 区画の大きさ");
@@ -144,4 +145,5 @@ const sizes = Object.entries(full.index.meshes).sort((x, y) => y[1] - x[1]);
 const tot = sizes.reduce((x, y) => x + y[1], 0);
 const vals = sizes.map((x) => x[1]).sort((x, y) => x - y);
 const med = vals.length % 2 ? vals[(vals.length - 1) / 2] : (vals[vals.length / 2 - 1] + vals[vals.length / 2]) / 2;
-console.log("区画", sizes.length, "合計", tot, "中央値", med, "最大5", JSON.stringify(sizes.slice(0, 5)));
+console.log("区画", sizes.length, "合計（圧縮後）", tot, "中央値", med, "最大5", JSON.stringify(sizes.slice(0, 5)));
+console.log("全区画の圧縮前の合計", full.rawBytes, "圧縮率", (100 * tot / full.rawBytes).toFixed(1) + "%");

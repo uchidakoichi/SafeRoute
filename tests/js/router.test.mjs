@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { MeshStore } from "../../public/js/meshstore.js";
 import { edgeWeight, findRoute, planRoutes, sameRoute } from "../../public/js/router.js";
 import { meshCode } from "../../public/js/mesh.js";
+import { LONG_ROUTE, STORE_MAX_RAW_BYTES } from "../../public/js/config.js";
 import { partition, fakeServer, snapMarks, gridNet, oracle, edgeCost, rng, nodeLatLon } from "./meshkit.mjs";
 
 const ALL = 7;
@@ -462,4 +463,50 @@ test("safer search hitting the read cap keeps the shortest", async () => {
   assert.equal(res.saferTooFar, true);
   assert.equal(res.safer, res.shortest);
   assert.deepEqual(ks(store, res.shortest), [0, 1]);
+});
+
+test("the default caps count compressed bytes: 48 MB over 40 km, 56 MB always; reset over 160 MB raw", () => {
+  assert.deepEqual(LONG_ROUTE, { alwaysKm: 40, maxKm: 112, maxBytes: 48000000, hardMaxBytes: 56000000 });
+  assert.equal(STORE_MAX_RAW_BYTES, 160000000);
+});
+
+test("the read cap counts compressed (index) bytes, not decompressed ones", async () => {
+  const net = emptyNet();
+  const lons = [];
+  for (let lon = 139060000; lon >= 138800000; lon -= 10000) lons.push(lon);
+  line(net, 1, 1, 35040000, lons);
+  snapMarks(net, 3);
+  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: "mid" };
+  const { store } = await storeOf(net);
+  const total = Object.values(store.index.meshes).reduce((x, y) => x + y, 0);
+  const ok = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: total } });
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.stats.bytes, total);
+  assert.ok(store.rawBytes > total, "decompressed bytes are larger than the cap, yet the route is found");
+});
+
+test("before a new search, meshes are dropped when their raw bytes pass the limit", async () => {
+  const a = nodeLatLon(grid, 1000003 + 2 * 1000 + 1), b = nodeLatLon(grid, 1000003 + 13 * 1000 + 30);
+  const q = { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" };
+  // 上限の内: 2 回目は読み直さない
+  const s1 = await storeOf(grid);
+  const r1 = await planRoutes(s1.store, q, { maxRawBytes: 1e12 });
+  const n1 = s1.srv.log.meshes.length;
+  const g1 = s1.store.graph;
+  const r1b = await planRoutes(s1.store, q, { maxRawBytes: 1e12 });
+  assert.equal(s1.srv.log.meshes.length, n1);
+  assert.equal(s1.store.graph, g1);
+  // 上限を超えた: 次の探索の前に捨てて、読み直す（結果は同じ）
+  const s2 = await storeOf(grid);
+  const limit = 1;
+  await planRoutes(s2.store, q, { maxRawBytes: limit });
+  const n2 = s2.srv.log.meshes.length;
+  const g2 = s2.store.graph;
+  assert.ok(s2.store.rawBytes > limit);
+  const r2 = await planRoutes(s2.store, q, { maxRawBytes: limit });
+  assert.notEqual(s2.store.graph, g2);
+  assert.equal(s2.srv.log.meshes.length, 2 * n2);
+  assert.equal(r2.status, "ok");
+  assert.deepEqual(gids(s2.store, r2.shortest), gids(s1.store, r1b.shortest));
+  assert.equal(r1.status, "ok");
 });

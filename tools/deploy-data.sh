@@ -1,19 +1,24 @@
 #!/bin/sh
-# build/data/ から配るものだけを 1 つの置き場（build/data-site/）にまとめ、データ用の Cloudflare Pages へ出す。
+# <作業の場所>/data/ から配るものだけを 1 つの置き場（<作業の場所>/data-site/）にまとめ、データ用の Cloudflare Pages
+# へ出す。作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる。
 # まとめるもの: index.json・places.json・今の版（index.json の dataVersion）の置き場所・その 1 つ前の版の置き場所
 # （あれば）・tools/data-site/_headers。2 つの版で 20,000 ファイルを超えるときは今の版だけ（設計 §10-6）。
-# 出す前に、ファイル数 20,000 以下・1 ファイル 25 MiB 未満（Cloudflare Pages の上限）を確かめる。
+# 出す前に、ファイル数 20,000 以下・1 ファイル 25 MiB 未満（Cloudflare Pages の上限）を確かめる。区画は gzip した
+# .bin.gz のまま置くので、大きさは圧縮後で確かめる。
 # ユーザーのログイン（wrangler login）と、プロジェクト anzennavi-data が要る。
 #   tools/deploy-data.sh          # 出す
 #   tools/deploy-data.sh --stage  # まとめて確かめるだけ（出さない）
 set -eu
 cd "$(dirname "$0")/.."
-ROOT=$(pwd)
-SRC=build/data
-STAGE=build/data-site
+REPO=$(pwd)
+WORK=${SAFEROUTE_WORK:-/Volumes/4TB/SafeRoute}
+[ -d "$WORK" ] || { echo "作業の場所 $WORK がありません。外付けの SSD がつながっているか確かめてください（別の場所は SAFEROUTE_WORK で指定）" >&2; exit 1; }
+SRC=$WORK/data
+# 区画をハードリンクで置くので、SRC と同じボリュームにする
+STAGE=$WORK/data-site
 MAX_FILES=20000
 MAX_BYTES=26214400 # 25 MiB（これ未満）
-[ -f "$SRC/index.json" ] || { echo "$SRC/index.json が無い。先に python3 -m tools.build.build_data" >&2; exit 1; }
+[ -f "$SRC/index.json" ] || { echo "$SRC/index.json が無い。先に uv run python -m tools.build.build_data" >&2; exit 1; }
 [ -f "$SRC/places.json" ] || { echo "$SRC/places.json が無い" >&2; exit 1; }
 cur=$(sed -n 's/.*"dataVersion" *: *"\([0-9]*\)".*/\1/p' "$SRC/index.json" | head -n 1)
 case "$cur" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "dataVersion が変: $cur" >&2; exit 1;; esac
@@ -31,10 +36,10 @@ stage() {
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
   cp "$SRC/index.json" "$SRC/places.json" "$STAGE/"
-  cp tools/data-site/_headers "$STAGE/_headers"
+  cp "$REPO/tools/data-site/_headers" "$STAGE/_headers"
   for v in "$@"; do
     # 区画のファイルはハードリンクで置く（ディスクを食わない）
-    (cd "$SRC" && pax -rwl "$v" "$ROOT/$STAGE/")
+    (cd "$SRC" && pax -rwl "$v" "$STAGE/")
   done
 }
 
