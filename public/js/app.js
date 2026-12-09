@@ -1,7 +1,7 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
+import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
@@ -88,6 +88,14 @@ function fillText() {
   $("#safety-max-label").textContent = S.safetyMax;
   $("#safety").max = String(SAFETY_STEPS.length - 1);
   $("#safety-help").textContent = S.safetyHelp;
+  $("#detour-label").textContent = S.detourLabel;
+  $("#detour-help").textContent = S.detourHelp;
+  $("#detour").replaceChildren(...DETOUR_STEPS.map((x) => {
+    const o = document.createElement("option");
+    o.value = String(x);
+    o.textContent = S.detourOption(x);
+    return o;
+  }));
   for (const which of ["from", "to"]) {
     const box = $(`#pt-${which}`);
     $(".pt-legend", box).textContent = which === "from" ? S.fromLegend : S.toLegend;
@@ -178,6 +186,7 @@ function renderSettings() {
   const sl = $("#safety");
   sl.value = String(s.safetyLevel);
   sl.setAttribute("aria-valuetext", S.safetyValue(s.safetyLevel, SAFETY_STEPS.length - 1));
+  $("#detour").value = String(s.maxDetour);
 }
 
 function setSettings(next) {
@@ -205,6 +214,8 @@ function bindSettings() {
       if (v !== state.settings.safetyLevel) setSettings({ ...state.settings, safetyLevel: v });
     }, delay);
   };
+  $("#detour").addEventListener("change", () =>
+    setSettings({ ...state.settings, maxDetour: Number($("#detour").value) }));
   $("#safety").addEventListener("input", () => onSafety(250));
   $("#safety").addEventListener("change", () => onSafety(0));
 }
@@ -406,6 +417,7 @@ async function runSearch() {
         to: { lat: to.lat, lon: to.lon },
         categories: state.settings.categories,
         safetyLevel: state.settings.safetyLevel,
+        maxDetour: state.settings.maxDetour,
       },
     });
   } catch (err) {
@@ -452,9 +464,9 @@ function showResult(r) {
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
   else if (r.saferTooFar) addNote(S.saferTooFar);
-  else if (r.detourCapped) addNote(S.detourCapped);
+  else if (r.detourCapped) addNote(S.detourCapped(s.maxDetour));
   else {
-    if (r.safetyUsed < SAFETY_STEPS[s.safetyLevel]) addNote(S.safetyWeakened);
+    if (r.safetyUsed < SAFETY_STEPS[s.safetyLevel]) addNote(S.safetyWeakened(s.maxDetour));
     if (same) addNote(S.sameRoute);
   }
   addNote(S.accidentsNote);

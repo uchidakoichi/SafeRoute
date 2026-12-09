@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MeshStore } from "../../public/js/meshstore.js";
-import { edgeWeight, findRoute, planRoutes, sameRoute, safetyStep } from "../../public/js/router.js";
+import { edgeWeight, findRoute, planRoutes, sameRoute, safetyStep, detourCap } from "../../public/js/router.js";
 import { meshCode } from "../../public/js/mesh.js";
 import { LONG_ROUTE, STORE_MAX_RAW_BYTES, SAFETY_STEPS, DEFAULT_SAFETY } from "../../public/js/config.js";
 import { partition, fakeServer, snapMarks, gridNet, oracle, edgeCost, rng, nodeLatLon } from "./meshkit.mjs";
@@ -148,6 +148,26 @@ test("detour cap halves safety", async () => {
   assert.ok(res.safer.distanceM <= res.shortest.distanceM * 1.5);
   assert.ok(res.detourCapped || res.safetyUsed < SAFETY_STEPS[9]);
   assert.deepEqual(ks(store, res.safer), [0, 1]);
+});
+
+test("a larger detour cap lets the safer route take the 1.6x detour", async () => {
+  const net = () => smallNet((r) => {
+    r.edges[2].len = 1600; r.edges[3].len = 1600; r.edges[4].flags = 0; r.edges[5].flags = 0;
+  });
+  const { store } = await storeOf(net());
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 9, maxDetour: 2 });
+  assert.equal(res.status, "ok");
+  assert.equal(res.detourCapped, false);
+  assert.ok(res.safer.distanceM > res.shortest.distanceM * 1.5);
+  assert.ok(res.safer.distanceM <= res.shortest.distanceM * 2);
+  const { store: s2 } = await storeOf(net());
+  const tight = await planRoutes(s2, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 9, maxDetour: 1.1 });
+  assert.ok(tight.safer.distanceM <= tight.shortest.distanceM * 1.1);
+});
+
+test("detourCap accepts only the listed values", () => {
+  assert.equal(detourCap(2), 2);
+  for (const bad of [undefined, 1.4, "2", 5]) assert.equal(detourCap(bad), 1.5);
 });
 
 test("detour within cap keeps the requested safety", async () => {

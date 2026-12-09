@@ -1,5 +1,5 @@
 // ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
-import { SEVERITY_WEIGHT, SAFETY_STEPS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
+import { SEVERITY_WEIGHT, SAFETY_STEPS, DEFAULT_SAFETY, MAX_DETOUR, DETOUR_STEPS, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
   STORE_MAX_RAW_BYTES } from "./config.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
@@ -253,7 +253,12 @@ export function safetyStep(level) {
   return SAFETY_STEPS[level] ?? SAFETY_STEPS[DEFAULT_SAFETY];
 }
 
-async function plan(store, { mode, from, to, categories, safetyLevel }, longRoute) {
+// 遠回りの上限（倍）。選べる値の外は既定
+export function detourCap(v) {
+  return DETOUR_STEPS.includes(v) ? v : MAX_DETOUR;
+}
+
+async function plan(store, { mode, from, to, categories, safetyLevel, maxDetour }, longRoute) {
   if (!store.index) await store.loadIndex();
   if (!store.has(meshCode(from.lat, from.lon))) return { status: "outOfArea", side: "from" };
   if (!store.has(meshCode(to.lat, to.lon))) return { status: "outOfArea", side: "to" };
@@ -294,7 +299,7 @@ async function plan(store, { mode, from, to, categories, safetyLevel }, longRout
     return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
   }
   const unit = shortest.base / sw; // 段の値 1 あたりの、事故の重み 1 の罰
-  const cap = shortest.base * MAX_DETOUR;
+  const cap = shortest.base * detourCap(maxDetour);
   try {
     // 遠回りが上限を超えたら、1 つ下の段、さらに下の段…と弱める（段を上げて結果が戻らないように）。
     // 最も弱い段でも超えるときは、その値を半分ずつにする
