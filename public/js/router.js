@@ -1,5 +1,5 @@
 // ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
-import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
+import { SEVERITY_WEIGHT, SAFETY_STEPS, DEFAULT_SAFETY, MAX_DETOUR, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
   STORE_MAX_RAW_BYTES } from "./config.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
@@ -158,7 +158,8 @@ export async function findRoute(store, { mode, fromNode, toNode, categories, saf
   const tLat = g.nodeLat[toNode], tLon = g.nodeLon[toNode];
   const hScale = H_FACTOR * (isCar ? (store.maxCarKmh > 0 ? 3.6 / store.maxCarKmh : 0) : 1);
   const h = (n) => (hScale ? hScale * haversineM(g.nodeLat[n], g.nodeLon[n], tLat, tLon) : 0);
-  const cost = (e) => (w ? baseCost(g, mode, e) * (1 + safety * w(e)) : baseCost(g, mode, e));
+  // safety は事故の重み 1 あたりの罰（長さ。車は時間）
+  const cost = (e) => (w ? baseCost(g, mode, e) + safety * w(e) : baseCost(g, mode, e));
 
   let cap = 0;
   let dist = new Float64Array(0), prev = new Int32Array(0), done = new Uint8Array(0);
@@ -247,6 +248,11 @@ async function snap(store, budget, mode, p, comp = 0) {
   return best;
 }
 
+// 安全重視度の段（0〜）→ 段の値。範囲の外は既定の段
+export function safetyStep(level) {
+  return SAFETY_STEPS[level] ?? SAFETY_STEPS[DEFAULT_SAFETY];
+}
+
 async function plan(store, { mode, from, to, categories, safetyLevel }, longRoute) {
   if (!store.index) await store.loadIndex();
   if (!store.has(meshCode(from.lat, from.lon))) return { status: "outOfArea", side: "from" };
@@ -281,16 +287,27 @@ async function plan(store, { mode, from, to, categories, safetyLevel }, longRout
     throw err;
   }
 
-  let safety = SAFETY_LEVELS[safetyLevel] ?? SAFETY_LEVELS[DEFAULT_SAFETY];
+  let safety = safetyStep(safetyLevel);
   // 種類なし・最短に事故なし → 重みを付けても最短が最良
-  if (!categories || shortestWeight(store.graph, shortest, categories) === 0) {
+  const sw = categories ? shortestWeight(store.graph, shortest, categories) : 0;
+  if (sw === 0) {
     return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
   }
+  const unit = shortest.base / sw; // 段の値 1 あたりの、事故の重み 1 の罰
   const cap = shortest.base * MAX_DETOUR;
   try {
-    for (let i = 0; i <= MAX_HALVINGS; i++, safety /= 2) {
-      const r = await findRoute(store, { ...q, safety }, budget);
-      if (r && r.base <= cap) return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety, stats: stats() };
+    // 遠回りが上限を超えたら、1 つ下の段、さらに下の段…と弱める（段を上げて結果が戻らないように）。
+    // 最も弱い段でも超えるときは、その値を半分ずつにする
+    const lv = SAFETY_STEPS[safetyLevel] === undefined ? DEFAULT_SAFETY : safetyLevel;
+    const tries = SAFETY_STEPS.slice(0, lv + 1).reverse();
+    for (let i = 1; i <= MAX_HALVINGS; i++) tries.push(SAFETY_STEPS[0] / 2 ** i);
+    for (const f of tries) {
+      safety = f;
+      const r = await findRoute(store, { ...q, safety: safety * unit }, budget);
+      if (!r || r.base > cap) continue;
+      // 弱めた結果が最短と同じ道なら、上限の中では避けられなかった
+      if (f !== tries[0] && sameRoute(r, shortest)) break;
+      return { status: "ok", shortest, safer: r, detourCapped: false, safetyUsed: safety, stats: stats() };
     }
   } catch (err) {
     if (!(err instanceof TooFar)) throw err;

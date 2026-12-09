@@ -186,7 +186,7 @@ export function edgeCost(net, mode, e, categories, safety) {
   if (!(safety > 0 && categories)) return base;
   let w = 0;
   for (const id of e.acc) { const a = accById.get(id); if (a.cats & categories) w += SEVERITY_WEIGHT[a.sev] || 0; }
-  return base * (1 + safety * w);
+  return base + safety * w;
 }
 
 // 戻り値: { cost, edges: [edgeId], dirs: [1|-1], distanceM } か null

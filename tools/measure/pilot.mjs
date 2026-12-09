@@ -6,7 +6,7 @@ import { MeshStore } from "../../public/js/meshstore.js";
 import { planRoutes, findRoute } from "../../public/js/router.js";
 import { haversineM, buildNodeIndex, nearestNode } from "../../public/js/geo.js";
 import { meshCode } from "../../public/js/mesh.js";
-import { SEVERITY_WEIGHT, SAFETY_LEVELS, DEFAULT_CATEGORIES, FLAG } from "../../public/js/config.js";
+import { SEVERITY_WEIGHT, DEFAULT_CATEGORIES, DEFAULT_SAFETY, FLAG } from "../../public/js/config.js";
 import { edgeWeight } from "../../public/js/router.js";
 
 const DIR = path.resolve(process.argv[2] || path.join(process.env.SAFEROUTE_WORK || "/Volumes/4TB/SafeRoute", "data"));
@@ -32,7 +32,7 @@ const ll = (n) => ({ lat: P[n][0], lon: P[n][1] });
 const km = (a, b) => haversineM(...P[a], ...P[b]) / 1000;
 const mb = (x) => (x / 1e6).toFixed(2);
 
-async function run(a, b, mode, level = "mid") {
+async function run(a, b, mode, level = DEFAULT_SAFETY) {
   const s = fresh();
   const t0 = performance.now();
   const r = await planRoutes(s, { mode, from: ll(a), to: ll(b), categories: DEFAULT_CATEGORIES[mode], safetyLevel: level });
@@ -67,7 +67,7 @@ console.log("全区画を読んだ:", Object.keys(full.index.meshes).length, "�
 const DF = { foot: [FLAG.FOOT, FLAG.FOOT], bike: [FLAG.BIKE_FWD, FLAG.BIKE_BWD], car: [FLAG.CAR_FWD, FLAG.CAR_BWD] };
 function costOf(g, mode, e, cats, safety) {
   const base = mode === "car" ? (g.edge.carKmh[e] > 0 ? g.edge.len[e] / (g.edge.carKmh[e] / 3.6) : Infinity) : g.edge.len[e];
-  return base * (1 + (safety > 0 ? safety * edgeWeight(g, e, cats) : 0));
+  return base + (safety > 0 ? safety * edgeWeight(g, e, cats) : 0);
 }
 function dijkstra(g, mode, from, to, cats, safety) {
   const dirs = DF[mode], isCar = mode === "car";

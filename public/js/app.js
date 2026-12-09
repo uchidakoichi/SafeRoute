@@ -1,7 +1,7 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_LEVELS, ACCIDENT_MAX_MESHES } from "./config.js";
+import { CATEGORY, SAFETY_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createMap, visibleMeshCodes } from "./map.js";
@@ -83,7 +83,9 @@ function fillText() {
     $(`#cat-${c}-label`).textContent = S.categories[c];
   }
   $("#safety-legend").textContent = S.safetyLegend;
-  for (const k of Object.keys(SAFETY_LEVELS)) $(`#safety-${k}-label`).textContent = S.safety[k];
+  $("#safety-min-label").textContent = S.safetyMin;
+  $("#safety-max-label").textContent = S.safetyMax;
+  $("#safety").max = String(SAFETY_STEPS.length - 1);
   $("#safety-help").textContent = S.safetyHelp;
   for (const which of ["from", "to"]) {
     const box = $(`#pt-${which}`);
@@ -171,7 +173,9 @@ function renderSettings() {
   const s = state.settings;
   $(`#mode-${s.mode}`).checked = true;
   for (const c of [CATEGORY.PEDESTRIAN, CATEGORY.BIKE, CATEGORY.VEHICLE]) $(`#cat-${c}`).checked = (s.categories & c) !== 0;
-  $(`#safety-${s.safetyLevel}`).checked = true;
+  const sl = $("#safety");
+  sl.value = String(s.safetyLevel);
+  sl.setAttribute("aria-valuetext", S.safetyValue(s.safetyLevel, SAFETY_STEPS.length - 1));
 }
 
 function setSettings(next) {
@@ -190,8 +194,17 @@ function bindSettings() {
       document.querySelectorAll('input[name="cat"]').forEach((x) => { if (x.checked) c |= Number(x.value); });
       setSettings({ ...state.settings, categories: c });
     }));
-  document.querySelectorAll('input[name="safety"]').forEach((el) =>
-    el.addEventListener("change", () => setSettings({ ...state.settings, safetyLevel: el.value })));
+  // スライダーは動かしている間も探し直す（止まって少ししてから。探索中に動かしたら後の値だけ出す）
+  let timer = 0;
+  const onSafety = (delay) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const v = Number($("#safety").value);
+      if (v !== state.settings.safetyLevel) setSettings({ ...state.settings, safetyLevel: v });
+    }, delay);
+  };
+  $("#safety").addEventListener("input", () => onSafety(250));
+  $("#safety").addEventListener("change", () => onSafety(0));
 }
 
 // ---------- 出発地・目的地 ----------
@@ -347,7 +360,7 @@ async function runSearch() {
   if (!from || !to) { clearResult(); setStatus(S.needPoints); return; }
   const seq = ++searchSeq;
   setStatus(S.finding);
-  $("#find").disabled = true;
+  $("#find").hidden = true;
   let r;
   try {
     r = await ask({
@@ -366,18 +379,21 @@ async function runSearch() {
     clearResult();
     setStatus("");
     showError(S[err && err.key] || S.unexpectedError);
-    $("#find").disabled = !state.ready;
+    // 自動で探すので、ボタンは探索が失敗したときの「もう一度探す」だけに出す
+    $("#find").hidden = false;
     return;
   }
   if (seq !== searchSeq) return; // 後から出した探索がある
-  $("#find").disabled = !state.ready;
   showResult(r);
 }
 
 function showResult(r) {
   const mode = state.settings.mode;
-  clearResult();
+  // 結果の欄は隠さずに中身だけ入れ替える（スライダーを動かしている途中で、つまみが消えないように）
+  view.clearRoutes();
+  $("#result-notes").replaceChildren();
   if (r.status !== "ok") {
+    $("#result").hidden = true;
     const text = r.status === "snapFailedFrom" ? S.snapFailedFrom(mode)
       : r.status === "snapFailedTo" ? S.snapFailedTo(mode)
       : r.status === "same" ? S.same
@@ -401,7 +417,7 @@ function showResult(r) {
   else if (r.saferTooFar) addNote(S.saferTooFar);
   else if (r.detourCapped) addNote(S.detourCapped);
   else {
-    if (r.safetyUsed < SAFETY_LEVELS[s.safetyLevel]) addNote(S.safetyWeakened);
+    if (r.safetyUsed < SAFETY_STEPS[s.safetyLevel]) addNote(S.safetyWeakened);
     if (same) addNote(S.sameRoute);
   }
   addNote(S.accidentsNote);
@@ -484,7 +500,6 @@ async function start() {
     $("#acc-legend").hidden = !e.target.checked;
     updateAccidents();
   });
-  $("#find").disabled = true;
   $("#acc-toggle").disabled = true;
   setStatus(S.loadingData);
   try {
@@ -497,9 +512,9 @@ async function start() {
   }
   state.ready = true;
   $("#notice").textContent = S.notice(state.meta.years);
-  $("#find").disabled = false;
   $("#acc-toggle").disabled = false;
   setStatus("");
+  updateAccidents();
   if (state.points.from && state.points.to) runSearch();
 }
 

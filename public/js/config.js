@@ -1,7 +1,11 @@
 // 自主基準の値（設計者の判断。公式の根拠なし）。README.md に値と理由を書く。
 export const SEVERITY_WEIGHT = { 1: 3, 2: 1 };
-export const SAFETY_LEVELS = { weak: 0.5, mid: 2, strong: 8 };
-export const DEFAULT_SAFETY = "mid";
+// 安全重視度（スライダーの段）: 「最短ルートの事故をすべて避けられるなら、最短の何割まで遠回りしてよいか」。
+// 辺の費用 = 長さ（車は時間）＋ 罰 × 辺に結び付く事故の重み（SEVERITY_WEIGHT。死亡は 3 件分）。
+// 罰 = 段の値 × 最短ルートの長さ ÷ 最短ルートの事故の重みの合計。事故の少ない道を大きな遠回りで避けない。
+// 道や手段ごとの事故の多さに合わせて、同じ段で同じくらいの強さになる
+export const SAFETY_STEPS = [0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2.5, 4];
+export const DEFAULT_SAFETY = 4;
 export const MAX_DETOUR = 1.5;
 export const SNAP_MAX_M = 300;
 export const SPEED_KMH = { foot: 4.8, bike: 15 };
