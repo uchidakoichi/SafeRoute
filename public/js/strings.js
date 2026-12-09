@@ -140,6 +140,7 @@ export const S = {
   aboutTitle: "このアプリについて",
   aboutClose: "閉じる",
   helpLink: "使い方",
+  homeScreenLink: "ホーム画面に追加して使う",
   aboutHelp: "使い方・よくある質問（ヘルプ）",
   aboutChangelog: "更新履歴",
   changelogFailed: "更新履歴を読み込めませんでした。",

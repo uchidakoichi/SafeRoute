@@ -159,6 +159,11 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 - 代わりに、OpenStreetMap の地名（町丁目・大字・地区と、名前の付いた信号交差点）を `places.json` としてアプリに入れ、端末の中で引きます。番地では探せず、すべての地名があるとは限りません（地域でばらつきます）。
 - 参考: ユーザーの別のアプリ KansuiNational の決定 NK-12（2026-09-28）と同じ方針・同じ作り（`search.ts` の PlaceIndex、`build_places.py`）。こちらは Python 3.9 の標準ライブラリと素の JS に移し、市区町村は国土数値情報（N03）ではなく OSM の行政区域で付けています。
 
+### ホーム画面への追加（2026-12-10、1.2.2）
+
+- `public/manifest.webmanifest`（名前・`start_url`・`display: standalone`・192 px と 512 px のアイコン）を置き、ホーム画面から開くとアドレスバー無しで開くようにしました。Chromium がインストールできるとみなす条件（name か short_name、192 px と 512 px の icons、start_url、display）は MDN「Making PWAs installable」（2026-10-06 更新）で確かめました。Service Worker は必須ではないとあり、置いていません（オフラインでは使えません）。<https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable>
+- 使い方の手順は公式の案内に合わせました（2026-12-10 確認。どちらも更新日の表示は無し）: iPhone の Safari「共有」→「ホーム画面に追加」（<https://support.apple.com/ja-jp/guide/iphone/iph42ab2f3a7/ios>）、Android の Chrome「その他」→「インストールしてショートカットを作成」（<https://support.google.com/chrome/answer/9658361?hl=ja&co=GENIE.Platform%3DAndroid>）。iOS 16.4 以降は Safari 以外のブラウザの「共有」からも追加できる（MDN）。
+
 ## プライバシー
 
 検索語も現在地も、選んだ地点の座標も送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます。道路と事故のデータは、約10 km四方の「区画」のファイルとして、データの配信元（Cloudflare Pages、`anzennavi-data.pages.dev`）から必要な分だけ読みます。**どの区画のファイルを読んだか（＝出発地・目的地・表示している範囲のおおよその場所）は、配信元に届きます**（正確な地点や検索語は届きません）。住所・駅・施設・地名の検索は `places.json.gz` と住所のデータを端末の中で引くので、検索語はどこへも送りません。住所を番まで探したときは、その市区町村の街区のファイル名（＝どの市区町村か）が配信元に届きます。地図の画像は国土地理院から読み込むので、表示している範囲のタイルの取得は国土地理院に届きます。設定はブラウザの localStorage に保存します。

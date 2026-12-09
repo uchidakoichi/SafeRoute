@@ -7,10 +7,13 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="安全ナビ">
 <style>
   body { margin: 0 auto; max-width: 42rem; padding: 0.75rem 1rem 2rem; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 1rem; line-height: 1.7; color: #1b1b1b; overflow-wrap: anywhere; }
   h1 { font-size: 1.3rem; }
   h2 { font-size: 1.1rem; margin-top: 1.6rem; border-bottom: 1px solid #c8c8c8; }
+  h3 { font-size: 1rem; margin: 1rem 0 0.2rem; }
   a { color: #1a56db; }
   .note { background: #fff4ce; border: 1px solid #c99a00; padding: 0.4rem 0.6rem; }
 </style>
@@ -29,6 +32,24 @@
   <li>表の下の「安全重視度」のつまみを動かすと、その場で探し直します。左ほど距離を優先し、右ほど遠回りしてでも事故の多い道を避けます（遠回りは最短の1.5倍までです）。事故が少ない道は、大きな遠回りをしてまでは避けません。結果を見比べながら、ちょうどよいところを探してください。</li>
   <li>探すのに失敗したときだけ「もう一度探す」のボタンが出ます。</li>
 </ol>
+
+<h2 id="home-screen">ホーム画面に追加してアプリのように使う</h2>
+<p>スマートフォンのホーム画面に「安全ナビ」のアイコンを置くと、アプリのように開けます。インストールするものは無く、中身はこのWebページと同じです（データは開くたびにインターネットから読みます）。</p>
+<h3>iPhone（Safari）</h3>
+<ol>
+  <li>Safari で <a href="https://anzennavi.pages.dev/">https://anzennavi.pages.dev/</a> を開きます。</li>
+  <li>「共有」のボタン（四角から上向きの矢印が出た印）を押します。</li>
+  <li>一覧を下へ送って「ホーム画面に追加」を押します。見つからないときは、一覧のいちばん下の「アクションを編集」から足せます。</li>
+  <li>「ウェブアプリとして開く」が出ていればオンにして、「追加」を押します。</li>
+</ol>
+<p>iOS 16.4 以降では、iPhone の Chrome・Edge・Firefox などでも「共有」から同じように追加できます。</p>
+<h3>Android（Chrome）</h3>
+<ol>
+  <li>Chrome で <a href="https://anzennavi.pages.dev/">https://anzennavi.pages.dev/</a> を開きます。</li>
+  <li>アドレスバーの右の「その他」（縦に並んだ3つの点）を押します。</li>
+  <li>「インストールしてショートカットを作成」（または「ホーム画面に追加」）を押し、「インストール」を押します。</li>
+</ol>
+<p>ホーム画面から開いたときは、アドレスバーがありません。使い方のページから地図へ戻るときは、ページの上の「← 地図にもどる」を押します。現在地を使うときは、はじめにもう一度、位置情報の利用を聞かれることがあります。</p>
 
 <h2>現在地が出ません</h2>
 <ul>
