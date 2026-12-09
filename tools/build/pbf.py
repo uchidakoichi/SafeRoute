@@ -19,6 +19,7 @@ import os
 import osmium
 
 from .config import PLACE_KINDS
+from .kinds import POI_KEYS, place_kind
 from .mesh import mesh_code
 
 _MEMBER_TYPE = {"n": "node", "w": "way", "r": "relation"}
@@ -59,19 +60,18 @@ def prefilter(src, dst) -> None:
     src, dst = str(src), str(dst)
     track = osmium.IdTracker()
     fp = osmium.FileProcessor(src, osmium.osm.RELATION).with_filter(
-        osmium.filter.KeyFilter("type", "place", "boundary"))
+        osmium.filter.KeyFilter("type", "place", "boundary", *POI_KEYS))
     for r in fp:
         tags = _tags(r)
-        if tags.get("type") == "restriction" or _is_place(tags) or _is_boundary(tags):
+        if tags.get("type") == "restriction" or _is_place(tags) or _is_boundary(tags) or place_kind(tags, False):
             track.add_relation(r.id)
             track.add_references(r)
-    for w in osmium.FileProcessor(src, osmium.osm.WAY).with_filter(osmium.filter.KeyFilter("highway", "place")):
-        if "highway" in w.tags or _is_place(_tags(w)):
+    for w in osmium.FileProcessor(src, osmium.osm.WAY).with_filter(osmium.filter.KeyFilter("place", *POI_KEYS)):
+        if "highway" in w.tags or place_kind(_tags(w), False):
             track.add_way(w.id)
             track.add_references(w)
-    for n in osmium.FileProcessor(src, osmium.osm.NODE).with_filter(osmium.filter.KeyFilter("place", "highway")):
-        tags = _tags(n)
-        if _is_place(tags) or (tags.get("highway") == "traffic_signals" and "name" in tags):
+    for n in osmium.FileProcessor(src, osmium.osm.NODE).with_filter(osmium.filter.KeyFilter("place", *POI_KEYS)):
+        if place_kind(_tags(n), True):
             track.add_node(n.id)
     track.complete_backward_references(src)  # 残す relation の way と、残す way の node
 
@@ -94,11 +94,26 @@ def prefilter(src, dst) -> None:
         raise
 
 
+# 絞り方の版。残すものを変えたら上げる（隣の <絞った PBF>.json に書き、違えば作り直す）。
+# 2: 地名検索の駅・バス停・施設を残す
+FILTER_FORMAT = 2
+
+
 def ensure_filtered(src) -> str:
-    """絞った PBF の場所を返す。無いか、入力より古ければ作り直す。"""
+    """絞った PBF の場所を返す。無いか、入力より古いか、絞り方の版が違えば作り直す。"""
     dst = filtered_path(src)
-    if not (os.path.exists(dst) and os.path.getmtime(dst) > os.path.getmtime(str(src))):
+    meta = dst + ".json"
+    ok = os.path.exists(dst) and os.path.getmtime(dst) > os.path.getmtime(str(src))
+    if ok:
+        try:
+            with open(meta, encoding="utf-8") as f:
+                ok = json.load(f).get("filterFormat") == FILTER_FORMAT
+        except (OSError, ValueError):
+            ok = False
+    if not ok:
         prefilter(src, dst)
+        with open(meta, "w", encoding="utf-8") as f:
+            json.dump({"filterFormat": FILTER_FORMAT}, f)
     return dst
 
 
@@ -422,15 +437,15 @@ def place_elements(path) -> dict:
     place_rels, bnd_rels = [], []
     way_need = osmium.index.IdSet()
     node_need = osmium.index.IdSet()
-    fp = osmium.FileProcessor(path, osmium.osm.RELATION).with_filter(osmium.filter.KeyFilter("place", "boundary"))
+    fp = osmium.FileProcessor(path, osmium.osm.RELATION).with_filter(osmium.filter.KeyFilter("place", "boundary", *POI_KEYS))
     for r in fp:
         tags = _tags(r)
         members = _members(r)
-        if _is_place(tags):
+        if place_kind(tags, False):
             place_rels.append((r.id, tags, members))
         if _is_boundary(tags):
             bnd_rels.append((r.id, tags, members))
-        if _is_place(tags) or _is_boundary(tags):
+        if place_kind(tags, False) or _is_boundary(tags):
             for m in members:
                 if m["type"] == "way":
                     way_need.set(m["ref"])
@@ -442,8 +457,8 @@ def place_elements(path) -> dict:
     place_ways = []
     for w in osmium.FileProcessor(path, osmium.osm.WAY):
         want = w.id in way_need
-        tags = _tags(w) if "place" in w.tags else None
-        if tags is not None and _is_place(tags):
+        tags = _tags(w) if "name" in w.tags else None
+        if tags is not None and place_kind(tags, False):
             place_ways.append((w.id, tags))
             want = True
         if want:
@@ -462,7 +477,7 @@ def place_elements(path) -> dict:
             locs[n.id] = (n.location.lat, n.location.lon)
         if n.tags:
             tags = _tags(n)
-            if _is_place(tags) or (tags.get("highway") == "traffic_signals" and "name" in tags):
+            if place_kind(tags, True):
                 place_nodes.append({"type": "node", "id": n.id,
                                     "lat": n.location.lat, "lon": n.location.lon, "tags": tags})
 

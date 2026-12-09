@@ -1,7 +1,9 @@
 """地名検索のデータ（places.json）を作る。
 
-OSM の place（町丁目・大字・地区）と、名前の付いた信号交差点を PBF から取り（pbf.place_elements）、
-市区町村の名前を付けて、端末の中で引ける列ごとの JSON にする。番地は入らない。
+OSM の place（町丁目・大字・地区）、名前の付いた信号交差点、駅・バス停・主な施設（config.POI_KINDS）を
+PBF から取り（pbf.place_elements）、
+市区町村の名前を付けて、端末の中で引ける列ごとの JSON にする（gzip して places.json.gz に置く）。
+番地は入らない（住所は addresses.py が国土交通省の位置参照情報から別に作る）。
 
 市区町村の決め方: 行政区域（boundary=administrative の admin_level 7＝市町村、
 8＝政令指定都市の区）の relation を、way の member に座標を付けた形で取り、点が面の中に
@@ -10,16 +12,21 @@ OSM の place（町丁目・大字・地区）と、名前の付いた信号交�
 どの市区町村にも入らない点（海の上など）は落とす。
 way・relation の位置は center（外接矩形の中心）を使う。
 """
+import gzip
 import json
 import math
 import os
 from collections import Counter, OrderedDict
 
-from .config import PLACE_KINDS, PLACE_MAX_RESULTS, PLACE_MERGE_M, SIGNAL_KIND
+from .config import (BUS_STOP_KIND, PLACE_KINDS, PLACE_MAX_RESULTS, PLACE_MERGE_M, POI_KINDS, SIGNAL_KIND,
+                     STATION_KIND)
+from .kinds import place_kind
 from .osm import EARTH_RADIUS_M
 
 FORMAT_VERSION = 1
-KIND_ORDER = [PLACE_KINDS[k] for k in ("neighbourhood", "quarter", "suburb")] + [SIGNAL_KIND]
+# 検索結果の並び: 駅 → 町丁目・大字・地区 → 施設（POI_KINDS の順） → バス停 → 交差点
+KIND_ORDER = ([STATION_KIND] + [PLACE_KINDS[k] for k in ("neighbourhood", "quarter", "suburb")]
+              + list(OrderedDict.fromkeys(label for _, _, label in POI_KINDS)) + [BUS_STOP_KIND, SIGNAL_KIND])
 SOURCE = "© OpenStreetMap contributors（ODbL）"
 _BAND = 0.01  # 線分を緯度の帯ごとに分けて持つ幅（度）。速さのためだけの値
 
@@ -97,11 +104,14 @@ def _is_municipal_boundary(tags):
 
 
 def _kind(e, tags):
-    if tags.get("place") in PLACE_KINDS:
-        return PLACE_KINDS[tags["place"]]
-    if e.get("type") == "node" and tags.get("highway") == "traffic_signals":
-        return SIGNAL_KIND
-    return None
+    return place_kind(tags, e.get("type") == "node")
+
+
+def _display_name(name, kind):
+    """駅は「藤沢」→「藤沢駅」（OSM の駅の名前には「駅」が付かないことが多い）。"""
+    if kind == STATION_KIND and "駅" not in name:
+        return name + "駅"
+    return name
 
 
 def _position(e):
@@ -162,7 +172,7 @@ def build_places(osm, bbox):
         if muni is None:
             stats["no_muni"] += 1
             continue
-        rows.append((name, kind, muni, lat, lon))
+        rows.append((_display_name(name, kind), kind, muni, lat, lon))
     rows = _merge(rows)
     # 並び順 = 検索結果の順。種別（町丁目→大字→地区→交差点）、件数の多い市区町村、名前の順
     count = Counter(r[2] for r in rows)
@@ -188,13 +198,22 @@ def build_places(osm, bbox):
     return out, stats
 
 
+PLACES_FILE = "places.json.gz"
+
+
+def places_bytes(obj) -> bytes:
+    """1 行の JSON を gzip したもの（時刻は 0。同じ中身なら同じバイト）。"""
+    raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return gzip.compress(raw, compresslevel=9, mtime=0)
+
+
 def write_places(obj, path):
-    """1 行の JSON を一時ファイルに書いてから置き換える。"""
+    """places_bytes を一時ファイルに書いてから置き換える。"""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     tmp = path + ".tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+        with open(tmp, "wb") as f:
+            f.write(places_bytes(obj))
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):

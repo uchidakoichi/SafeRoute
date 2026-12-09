@@ -117,6 +117,9 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 | 自転車の速さ | 15 km/h | 一般的な目安として決めた | `public/js/config.js` |
 | 地名の種別 | `place` の neighbourhood＝町丁目、quarter＝大字、suburb＝地区。名前の付いた信号＝交差点 | KansuiNational の地名検索（NK-12）と同じにした | `tools/build/config.py` `PLACE_KINDS`・`SIGNAL_KIND` |
 | 同じ地名を畳む距離 | 交差点 150 m、それ以外 200 m | 大きな交差点の複数の信号や、点と面の二重登録を 1 つにする目安（KansuiNational と同じ値） | `tools/build/config.py` `PLACE_MERGE_M` |
+| 検索に入れる施設の種類 | 役所・大学・学校・幼稚園・保育園・病院・診療所・図書館・公民館・集会所・警察・消防署・郵便局・博物館・美術館・名所・公園・運動施設・寺社・教会・商業施設・スーパー・コンビニ・ホテル・空港（OSM のタグは `config.POI_KINDS`）。駅（railway=station・halt、public_transport=station）とバス停（highway=bus_stop、バスの乗り場） | 目印になりやすく、数が多すぎないものを選んだ。全国の PBF（2026-12-07 時点）で名前のある飲食店 10.6 万・建物 28 万などは入れない | `tools/build/config.py` `POI_KINDS`・`STATION_KIND`・`BUS_STOP_KIND` |
+| 駅・バス停を畳む距離 | 駅 400 m、バス停 150 m | 駅は鉄道会社ごとに点があり、バス停は上りと下りの 2 つの点があるので、同じ名前のものを 1 つにする目安 | `tools/build/config.py` `PLACE_MERGE_M` |
+| 住所の街区のファイルを読む数 | 1 回の検索で 3 市区町村まで | 市区町村名を書かずに探したとき、読む量と配信元に届く市区町村を増やしすぎないため | `public/js/address.js` `MAX_BLOCK_FILES` |
 | 地名検索の最大件数 | 8 件 | 画面で選びやすい数として決めた（KansuiNational と同じ値） | `tools/build/config.py` `PLACE_MAX_RESULTS` |
 | 車の速さ（`maxspeed` が無いとき） | motorway 80、trunk 50、primary 40、secondary 40、tertiary 30、unclassified 30、residential 20、living_street 10、service 15、`*_link` 30（km/h） | 道の種類ごとの一般的な目安として決めた | `tools/build/config.py` `CAR_SPEED_KMH` |
 | 車の速さとして受け取る `maxspeed` の上限 | 120 km/h（超える値と 0 は書き誤りとみなし、上の道の種類の速さを使う） | 日本で見かける最も高い制限速度に合わせて決めた。北海道に `maxspeed=560` の道があった | `tools/build/config.py` `CAR_MAXSPEED_MAX_KMH` |
@@ -126,7 +129,8 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 ## 出典とライセンス
 
 - 事故データ: 警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成。<https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html>。公共データ利用規約 第1.0版（PDL1.0）、<https://www.npa.go.jp/rules/index.html>。事故の地点を道に結び付け、件数にするなどの加工をしています。
-- 道路データと地名検索のデータ: © OpenStreetMap contributors、ODbL。<https://www.openstreetmap.org/copyright>
+- 道路データと地名検索（駅・バス停・施設・地名）のデータ: © OpenStreetMap contributors、ODbL。<https://www.openstreetmap.org/copyright>
+- 住所検索のデータ: 「位置参照情報ダウンロードサービス」（国土交通省）（<https://nlftp.mlit.go.jp/isj/>）を加工して作成。令和7年版（街区レベル 24.0a・大字町丁目レベル 19.0b、データ基準日 令和7年7月1日、2026-05-29 提供開始。<https://nlftp.mlit.go.jp/isj_news.html>）。利用規約は「位置参照情報ダウンロードサービスコンテンツ利用規約」（令和2年4月1日制定、政府標準利用規約 第2.0版準拠、CC BY 4.0 と互換。<https://nlftp.mlit.go.jp/ksj/other/agreement_02.html>、2026-12-09 確認）。出典と加工したことを書けば、複製・公衆送信・加工ができ、商用利用もできます。2026-12-09 にユーザーの了承を得て規約に同意し、47 都道府県分を取得しました（`<作業の場所>/raw/isj/R7/`。取得元 `https://nlftp.mlit.go.jp/isj/dls/data/<版>/<都道府県コード>000-<版>.zip`）。
 - 地図: 地理院タイル。<https://maps.gsi.go.jp/development/ichiran.html>
 - Leaflet 1.9.4（BSD-2-Clause）。`public/vendor/leaflet/`。
 
@@ -137,6 +141,14 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 - `.gitattributes` の `public/vendor/** -text` は、改行の変換でこのハッシュが変わらないようにするためです。
 - 地理院タイル: 一覧ページ（Last-Modified 2026-12-01）に、リアルタイムに読み込んで使う場合は出典の明示のみで申請不要、出典は「国土地理院」または「地理院タイル」等とし、タイル一覧ページへのリンクを付ける、とあります。地図の右下に表示しています。利用規約 https://maps.gsi.go.jp/help/termsofuse.html（Last-Modified 2025-03-07）では、地理院タイルは国土地理院コンテンツ利用規約に従い、サーバに過負荷を与える通信は遮断することがあるとされています。
 
+### 住所・駅・施設の検索（2026-12-09、1.2.0）
+
+- 地名と交差点だけでは使いにくいため、駅・バス停・主な施設（OSM）と、住所（国土交通省の位置参照情報）を足しました。
+- 駅・バス停・施設は `places.json.gz` に入れます（`tools/build/kinds.py` が種別を決め、`pbf.py` の絞り込みと `places.py` が同じ決め方を使う）。絞り込んだ PBF の残すものが変わったので、絞り方の版（`FILTER_FORMAT` 2、`<絞った PBF>.json`）を見て作り直します。
+- 住所は `tools/build/addresses.py` が `addr/<版>/towns.json.gz`（町字 190,999、1.9 MB）と `addr/<版>/b/<市区町村コード>.json.gz`（街区 17,899,106、1,527 ファイル、合計約 53 MB）を作ります。街区は代表フラグが 1 の行だけ。町丁目レベルに無い町字は街区の点の平均を町字の点にします。元のデータの「東京都1」（都道府県名の後ろの数字）や、郡の無い「当別町」は、町丁目レベルの名前に合わせます。
+- 端末では `public/js/address.js` が、町字の一覧を最初の住所検索のときに読み、番まで書いてあればその市区町村の街区のファイルだけを読みます（市区町村は配信元に届く。区画のファイルと同じ扱い）。数字を含む検索語は住所を先に出します。
+- 住所の検索は、国土地理院の住所検索 API を使わないという 2026-12-08 の決定（下）のまま、データをアプリに入れて端末の中で引く形です。
+
 ### 地名検索の決定（2026-12-08）
 
 - 国土地理院の住所検索 API（`msearch.gsi.go.jp`）は使わないことにしました（0.2.0 から）。仕様が変わるたびに保守が要ること、国土地理院が主に地理院地図からの利用を想定し、予告なく変更することがあるとしていることが理由です。
@@ -145,7 +157,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 
 ## プライバシー
 
-検索語も現在地も、選んだ地点の座標も送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます。道路と事故のデータは、約10 km四方の「区画」のファイルとして、データの配信元（Cloudflare Pages、`anzennavi-data.pages.dev`）から必要な分だけ読みます。**どの区画のファイルを読んだか（＝出発地・目的地・表示している範囲のおおよその場所）は、配信元に届きます**（正確な地点や検索語は届きません）。地名の検索は `places.json` を端末の中で引くので、検索語はどこへも送りません。地図の画像は国土地理院から読み込むので、表示している範囲のタイルの取得は国土地理院に届きます。設定はブラウザの localStorage に保存します。
+検索語も現在地も、選んだ地点の座標も送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます。道路と事故のデータは、約10 km四方の「区画」のファイルとして、データの配信元（Cloudflare Pages、`anzennavi-data.pages.dev`）から必要な分だけ読みます。**どの区画のファイルを読んだか（＝出発地・目的地・表示している範囲のおおよその場所）は、配信元に届きます**（正確な地点や検索語は届きません）。住所・駅・施設・地名の検索は `places.json.gz` と住所のデータを端末の中で引くので、検索語はどこへも送りません。住所を番まで探したときは、その市区町村の街区のファイル名（＝どの市区町村か）が配信元に届きます。地図の画像は国土地理院から読み込むので、表示している範囲のタイルの取得は国土地理院に届きます。設定はブラウザの localStorage に保存します。
 
 ## 版と更新履歴
 

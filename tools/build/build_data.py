@@ -21,7 +21,7 @@
 出力（形式は docs/data-format-v2.md）:
   index.json                     版・出典・区画コードとファイルの大きさ（圧縮後）の一覧
   <dataVersion>/m/<code>.bin.gz  区画ごとの節点・辺・形状・右左折禁止・事故（バイナリを gzip したもの）
-  places.json                    地名（formatVersion 1）
+  places.json.gz                 地名・駅・バス停・施設（formatVersion 1 の JSON を gzip したもの）
 """
 import argparse
 import datetime
@@ -40,7 +40,7 @@ from .config import (
 )
 from .meshout import FORMAT_VERSION, LimitError, meshes_in_bbox, written_mesh
 from .osm import build_graph
-from .places import build_places, write_places
+from .places import PLACES_FILE, build_places, places_bytes, write_places
 from .regions import (
     BorderMismatch, RegionLocator, finish, is_region_code, max_rss, read_box, read_meta, region_meshes,
     rss_text, write_meta, write_stage,
@@ -365,7 +365,7 @@ def main(argv=None):
     ap.add_argument("--unattached-limit", type=float, default=0.10,
                     help="結び付かなかった事故の割合の上限（既定 0.10）。PBF の端の地域が隣の県の事故を含む測定でだけ上げる")
     ap.add_argument("--refresh", action="store_true", help="本票 CSV を取り直す")
-    ap.add_argument("--places-only", action="store_true", help="地名検索のデータ（places.json）だけを作り直す")
+    ap.add_argument("--places-only", action="store_true", help="地名検索のデータ（places.json.gz）だけを作り直す")
     args = ap.parse_args(argv)
     regional = bool(args.regions or args.all_in_pbf or args.stage_region)
     if regional and args.area:
@@ -422,12 +422,12 @@ def main(argv=None):
             _err("--places-only は --area と一緒に使います")
             return 2
         places = _places(pbf, AREAS[args.area])
-        data = dumps(places)
-        print("places.json: %d バイト（%.2f MiB）" % (len(data), len(data) / 1048576.0))
+        data = places_bytes(places)
+        print("%s: %d バイト（%.2f MiB、gzip 後）" % (PLACES_FILE, len(data), len(data) / 1048576.0))
         if len(data) >= MAX_FILE_BYTES:
-            _err("places.json が大きすぎます（%d バイト）" % len(data))
+            _err("%s が大きすぎます（%d バイト）" % (PLACES_FILE, len(data)))
             return 1
-        write_places(places, os.path.join(args.out, "places.json"))
+        write_places(places, os.path.join(args.out, PLACES_FILE))
         return 0
 
     if args.area is not None:
@@ -497,9 +497,9 @@ def main(argv=None):
 
     extra = {}
     if args.area is not None:
-        extra["places.json"] = dumps(_places(pbf, AREAS[args.area]))
+        extra[PLACES_FILE] = places_bytes(_places(pbf, AREAS[args.area]))
     else:
-        print("places.json は作りません（地名は --area で作る範囲だけ。--places-only --area NAME）")
+        print("places.json.gz は作りません（地名は --area で作る範囲だけ。--places-only --area NAME）")
     now = datetime.datetime.now(datetime.timezone.utc)
     index = {
         "formatVersion": FORMAT_VERSION,

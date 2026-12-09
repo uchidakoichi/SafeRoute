@@ -97,7 +97,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(mesh, decode_mesh(gzip.decompress(packed)))
             self.assertEqual(mesh["accidents"]["id"], [2019 * 10_000_000 + 1, 2019 * 10_000_000 + 2])
             self.assertIn([0], mesh["edges"]["acc"])
-            self.assertTrue(os.path.exists(os.path.join(d, "places.json")))
+            self.assertTrue(os.path.exists(os.path.join(d, "places.json.gz")))
         self.assertIn("境で落とした右左折禁止", out)
 
     def test_file_too_big_stops(self):
@@ -165,8 +165,8 @@ class CliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             code, out, _ = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d, "--places-only"])
             self.assertEqual(code, 0)
-            self.assertEqual(sorted(os.listdir(d)), ["places.json"])
-        self.assertIn("places.json:", out)
+            self.assertEqual(sorted(os.listdir(d)), ["places.json.gz"])
+        self.assertIn("places.json.gz:", out)
 
     def test_unattached_threshold(self):
         self.assertFalse(unattached_exceeds(100, 10))

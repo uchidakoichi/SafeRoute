@@ -4,6 +4,7 @@ import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
+import { createAddressLoader, looksLikeAddress } from "./address.js";
 import { createMap, visibleMeshCodes } from "./map.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -103,13 +104,13 @@ function fillText() {
   $("#legend-fatal").textContent = S.accidentLegendFatal;
   $("#legend-injury").textContent = S.accidentLegendInjury;
   $("#sources-heading").textContent = S.sourcesHeading;
-  $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
+  $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
   $("#version").textContent = S.versionLabel(VERSION);
   $("#about-open").textContent = S.aboutOpen;
   $("#help-link").textContent = S.helpLink;
   $("#about-title").textContent = S.aboutTitle;
   $("#about-sources-heading").textContent = S.sourcesHeading;
-  $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
+  $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
     + `<li>${S.aboutNpaProcessed}</li><li>${S.aboutOsmLicense}</li>`;
   $("#about-help").textContent = S.aboutHelp;
   $("#about-changelog-summary").textContent = S.aboutChangelog;
@@ -280,6 +281,8 @@ function useCurrent(which) {
 
 const searchGuard = createRequestGuard();
 const loadPlaces = createPlaceLoader();
+const loadAddresses = createAddressLoader();
+const MAX_SEARCH_HITS = 8;
 
 async function doSearch(which) {
   const box = $(`#pt-${which}`);
@@ -290,19 +293,32 @@ async function doSearch(which) {
   list.replaceChildren();
   if (!q.trim()) { msg.textContent = ""; return; }
   msg.textContent = S.searching;
-  let index;
-  try {
-    index = await loadPlaces(); // 最初の検索のときだけ places.json を読む
-  } catch (err) {
-    console.error("places:", err);
-    if (searchGuard.isLatest(which, token)) {
-      msg.textContent = err && err.key === "dataLoadFailed" ? S.searchLoadFailed : S.searchDataBroken;
-    }
-    return;
+  // 地名・駅・施設（places.json.gz）と住所（addr/）。数字を含む語は住所を先に、含まない語は地名で
+  // 見つからなかったときだけ住所（町の名前）を探す。どちらのデータも最初に使うときだけ読む
+  const addr = () => loadAddresses().then((ix) => ix.search(q));
+  const [pr, ar] = await Promise.allSettled([loadPlaces().then((ix) => ix.search(q)),
+    looksLikeAddress(q) ? addr() : Promise.resolve(null)]);
+  let a = ar.status === "fulfilled" ? ar.value : null;
+  if (!a && ar.status === "fulfilled" && pr.status === "fulfilled" && !pr.value.hits.length) {
+    try { a = await addr(); } catch (err) { console.error("addresses:", err); }
   }
   if (!searchGuard.isLatest(which, token)) return; // 後から出した検索がある
-  const { hits, more } = index.search(q);
-  if (!hits.length) { msg.textContent = S.searchNone; return; }
+  const failed = [pr, ar].filter((r) => r.status === "rejected").map((r) => r.reason);
+  for (const err of failed) console.error("search data:", err);
+  const p = pr.status === "fulfilled" ? pr.value : { hits: [], more: false };
+  // 住所の町字と同じ町丁目・大字（同じ名前で、市区町村の名前が住所の側の終わりと同じ）は住所の方だけ出す
+  const ah = a ? a.hits : [];
+  const dup = (h) => (h.kind === "町丁目" || h.kind === "大字")
+    && ah.some((x) => x.name === h.name && x.muni.endsWith(h.muni));
+  const all = [...ah, ...p.hits.filter((h) => !dup(h))];
+  const hits = all.slice(0, MAX_SEARCH_HITS);
+  const more = all.length > MAX_SEARCH_HITS || p.more || !!(a && a.more);
+  if (!hits.length) {
+    msg.textContent = failed.length
+      ? (failed.some((e) => e && e.key === "dataLoadFailed") ? S.searchLoadFailed : S.searchDataBroken)
+      : S.searchNone;
+    return;
+  }
   msg.textContent = S.searchResults(hits.length, more);
   for (const r of hits) {
     const li = document.createElement("li");

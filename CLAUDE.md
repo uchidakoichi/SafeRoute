@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DIR] [--refresh] [--places-only]
-                                                 # 区画データ（formatVersion 2、区画は gzip の .bin.gz）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票 CSV は <作業の場所>/raw/npa/。--refresh は本票 CSV を取り直す、--places-only は places.json だけ）
+                                                 # 区画データ（formatVersion 2、区画は gzip の .bin.gz）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票 CSV は <作業の場所>/raw/npa/。--refresh は本票 CSV を取り直す、--places-only は places.json.gz だけ）
                                                  # 作業の場所 = 環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる
 uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.05] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
@@ -25,7 +25,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 
 ## データの流れ
 
-警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`components.py` 寄せる先の成分の番号、`regions.py` 地域ごとの途中のファイルと全体の工程、`build_data.py` 入口）→ `<作業の場所>/data/`（既定 `/Volumes/4TB/SafeRoute/data/`。リポジトリの外）の `index.json` と `<dataVersion>/m/<区画コード>.bin.gz`（gzip。形式は `docs/data-format-v2.md` が正）。地名検索は `places.py` が PBF の地名・行政区域から `places.json` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js`（検証、gzip を戻す）と `meshstore.js`（必要な区画だけ読んで道路網へ足す）→ `router.js`（DOM に触れない。辺の状態で探す A*、右左折禁止を反映）。この探索は `worker.js`（Worker）が持ち、`app.js` が postMessage で頼む → `map.js`（Leaflet の描画。事故の点は拡大 14 以上のとき見えている区画の分だけ）と `app.js`（画面の組み立て）。データは `config.js` の `DATA_BASE` から読む（手元は `/data/`、公開先は別の Pages プロジェクト）。
+警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`components.py` 寄せる先の成分の番号、`regions.py` 地域ごとの途中のファイルと全体の工程、`build_data.py` 入口）→ `<作業の場所>/data/`（既定 `/Volumes/4TB/SafeRoute/data/`。リポジトリの外）の `index.json` と `<dataVersion>/m/<区画コード>.bin.gz`（gzip。形式は `docs/data-format-v2.md` が正）。地名検索は `places.py` が PBF の地名・行政区域・駅・バス停・施設から `places.json.gz` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js`（検証、gzip を戻す）と `meshstore.js`（必要な区画だけ読んで道路網へ足す）→ `router.js`（DOM に触れない。辺の状態で探す A*、右左折禁止を反映）。この探索は `worker.js`（Worker）が持ち、`app.js` が postMessage で頼む → `map.js`（Leaflet の描画。事故の点は拡大 14 以上のとき見えている区画の分だけ）と `app.js`（画面の組み立て）。データは `config.js` の `DATA_BASE` から読む（手元は `/data/`、公開先は別の Pages プロジェクト）。
 
 ### 地域ごとの工程（`build_data --regions` / `--all-in-pbf`。`--area` も 1 つの地域として同じ道を通る）
 
@@ -34,7 +34,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 2. 全体（`regions.finish`）: 全地域の境の辺を番号で突き合わせ、両端・長さ・flags・速さ・結び付く事故が 1 つでも違う、または両端の家の地域を両方作っているのに片側の境の辺に無ければ止まる（終了コード 1、例を出す）。辺の一覧から手段ごとの成分を数え（`components.rank_components`、節点は `array` と二分探索で引く。全体の節点の番号 = 地域の名前の順 → nodeId の順）、区画ファイルに番号を入れて gzip し、`<out>/.<版>.part/` に書いてから版の置き場所へ移し、最後に `index.json`。
 - 結び付かなかった事故が全体の 1 割（`--unattached-limit`、既定 0.10）を超えると止まる。PBF の端の地域は隣の県の事故（道が無い）を含むので、関東の測定だけ上げた。全国の本番は既定のまま。地域ごとの都道府県コード別の内訳は `meta.json` の `unattachedByPref` と最後の表示にある。
 - 2 つの地域だけで作ると、その 2 つの間の境しか確かめられない（作らない地域へはみ出した辺の端は「地域の外」の節点として足す）。
-- `places.json` は `--area` のときだけ作る（`--regions` では作らない）。
+- `places.json.gz` は `--area` のときだけ作る（`--regions` では作らない。全国は `--places-only --area japan`）。住所は `python3 -m tools.build.addresses`（国土交通省の位置参照情報 `<作業の場所>/raw/isj/R7/` → `addr.json` と `addr/<版>/`）。
 
 ## 守ること
 
@@ -47,4 +47,4 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 元データ・途中のファイル・出力は作業の場所（`/Volumes/4TB/SafeRoute/`、`SAFEROUTE_WORK`）に置く。リポジトリの `data/raw`・`build/data` は使わない。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js` だけ。上げるときは `CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` が確かめる。
-- 使う人の位置も検索語も送らない。地名の検索は `places.json` を端末の中で引く（`places.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイルの取得（データの配信元。どの区画かは届く）だけ。
+- 使う人の位置も検索語も送らない。地名・駅・施設の検索は `places.json.gz` を端末の中で引く（`places.js`）、住所は `addr/` を引く（`address.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイル・住所の街区のファイルの取得（データの配信元。どの区画・市区町村かは届く）だけ。

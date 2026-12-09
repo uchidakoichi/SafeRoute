@@ -30,20 +30,22 @@ export const S = {
   pickOnMap: "地図で選ぶ",
   pickCancel: "選ぶのをやめる",
   pickPrompt: { from: "地図をタップして出発地を選んでください", to: "地図をタップして目的地を選んでください" },
-  searchLabel: { from: "出発地を地名・交差点名で検索", to: "目的地を地名・交差点名で検索" },
-  searchPlaceholder: "例: 羽鳥、藤沢市 辻堂",
+  searchLabel: { from: "出発地を住所・駅・施設・地名で検索", to: "目的地を住所・駅・施設・地名で検索" },
+  searchPlaceholder: "例: 藤沢駅、藤沢市鵠沼海岸3-5",
   searchButton: "検索",
-  searchNote: "検索はこの端末の中で行います。探せるのは町丁目・大字・地区と、名前の付いた信号交差点だけで、番地では探せません。すべての地名が入っているとは限りません。検索語も現在地の座標も送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます（地図の画像は国土地理院から読み込みます）。",
+  searchNote: "検索はこの端末の中で行います。探せるのは、住所（「〇〇町△丁目□番」まで。番の位置は街区の代表点で、号までは分かりません。番まであるのは都市計画区域の中だけです）、駅、バス停、学校・病院・公園などの主な施設、町丁目・大字・地区、名前の付いた信号交差点です。すべてが入っているとは限りません。検索語も現在地の座標も送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名と、番まで探したときはその市区町村のファイル名が届きます（地図の画像は国土地理院から読み込みます）。",
   searching: "検索しています…",
-  searchNone: "見つかりませんでした。探せるのは町丁目・大字・地区と、名前の付いた信号交差点だけです（番地では探せません）。",
-  searchLoadFailed: "検索用の地名データを読み込めませんでした。通信の状態を確かめて、もう一度検索してください。",
-  searchDataBroken: "検索用の地名データが壊れているか、このアプリの版と合いません。ページを読み込み直してください。",
+  searchNone: "見つかりませんでした。住所は「藤沢市鵠沼海岸3-5」のように、市区町村名から書くと見つかりやすくなります。駅や施設は名前の一部でも探せます。",
+  searchLoadFailed: "検索用のデータを読み込めませんでした。通信の状態を確かめて、もう一度検索してください。",
+  searchDataBroken: "検索用のデータが壊れているか、このアプリの版と合いません。ページを読み込み直してください。",
   searchResults: (n, more) =>
     more
       ? `候補が多いため、はじめの${n}件だけ出しています。市区町村名を前に付けると絞り込めます（例: 藤沢市 羽鳥）。`
       : `${n}件見つかりました。選んでください。`,
   // 候補の 1 行: 名前・地域の種類・候補の市区町村
-  placeHit: (p) => `${p.name}（${p.kind}・${p.muni}）`,
+  placeHit: (p) => p.blockMissing
+    ? `${p.name}（${p.kind}・${p.muni}。${p.blockMissing}番・番地は見つからないので、町の代表点）`
+    : `${p.name}（${p.kind}・${p.muni}）`,
   // 選んだあとに地点として出す名前
   placeLabel: (p) => `${p.muni} ${p.name}`,
   swap: "出発地と目的地を入れ替える",
@@ -122,6 +124,7 @@ export const S = {
   attrGsi: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
   attrOsm: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）',
   attrNpa: "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成（公共データ利用規約 PDL1.0）",
+  attrIsj: '<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">「位置参照情報ダウンロードサービス」（国土交通省）</a>を加工して作成（住所の検索）',
   attrLeaflet: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）',
   sourcesHeading: "出典",
   versionLabel: (v) => `版 ${v}`,
