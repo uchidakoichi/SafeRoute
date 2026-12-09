@@ -85,9 +85,11 @@ test("parsePlaces rejects other formatVersion and broken columns", () => {
   assert.equal(key(sample()), null);
 });
 
+const enc = (s) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength); };
+const jsonRes = (body) => ({ ok: true, status: 200, arrayBuffer: async () => enc(JSON.stringify(body)) });
 const okFetch = (body, calls) => async (url) => {
   calls.push(url);
-  return { ok: true, status: 200, json: async () => body };
+  return jsonRes(body);
 };
 
 test("loader fetches places.json once and caches the index", async () => {
@@ -99,7 +101,7 @@ test("loader fetches places.json once and caches the index", async () => {
   assert.equal(a, b);
   assert.equal(a, c);
   assert.deepEqual(calls, [PLACES_URL]);
-  assert.equal(PLACES_URL, "/data/places.json"); // データの根（index.json と同じ場所）
+  assert.equal(PLACES_URL, "/data/places.json.gz"); // データの根（index.json と同じ場所）
 });
 
 test("loader maps failures to DataError keys and retries next time", async () => {
@@ -107,9 +109,9 @@ test("loader maps failures to DataError keys and retries next time", async () =>
   const flaky = async () => {
     n++;
     if (n === 1) throw new TypeError("Failed to fetch");
-    if (n === 2) return { ok: false, status: 404, json: async () => ({}) };
-    if (n === 3) return { ok: true, status: 200, json: async () => { throw new SyntaxError("bad"); } };
-    return { ok: true, status: 200, json: async () => sample() };
+    if (n === 2) return { ok: false, status: 404 };
+    if (n === 3) return { ok: true, status: 200, arrayBuffer: async () => enc("{bad") };
+    return jsonRes(sample());
   };
   const load = createPlaceLoader(flaky);
   await assert.rejects(load(), (e) => e instanceof DataError && e.key === "dataLoadFailed");

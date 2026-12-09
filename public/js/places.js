@@ -1,10 +1,33 @@
-// 地名の検索。places.json（OpenStreetMap の町丁目・大字・地区と、名前の付いた信号交差点）を
-// この端末の中で引く。検索語はどこへも送らない。番地では探せない。
+// 地名の検索。places.json.gz（OpenStreetMap の町丁目・大字・地区、駅・バス停・主な施設、名前の付いた
+// 信号交差点）をこの端末の中で引く。検索語はどこへも送らない。住所（番地）は address.js。
 // データは最初に検索したときに読み込み、そのあとは使い回す。
 import { PLACES_FORMAT_VERSION, DATA_BASE } from "./config.js";
-import { DataError } from "./data.js";
+import { DataError, gunzipIfNeeded } from "./data.js";
 
-export const PLACES_URL = DATA_BASE + "places.json";
+export const PLACES_URL = DATA_BASE + "places.json.gz";
+
+// gzip した JSON（または gzip していない JSON）を読む。失敗は DataError（dataLoadFailed / dataCorrupt）
+export async function fetchJson(fetchFn, url) {
+  let res;
+  try {
+    res = await fetchFn(url);
+  } catch (err) {
+    throw new DataError("dataLoadFailed", `${url}: ${err && err.message}`);
+  }
+  if (!res || !res.ok) throw new DataError("dataLoadFailed", `${url}: HTTP ${res && res.status}`);
+  let buf;
+  try {
+    buf = await res.arrayBuffer();
+  } catch (err) {
+    throw new DataError("dataLoadFailed", `${url}: ${err && err.message}`);
+  }
+  buf = await gunzipIfNeeded(buf);
+  try {
+    return JSON.parse(new TextDecoder().decode(buf));
+  } catch (err) {
+    throw new DataError("dataCorrupt", `${url}: invalid JSON`);
+  }
+}
 
 // 表記ゆれを畳む: 全角英数→半角、大文字→小文字、空白を除く
 const KANJI_DIGIT = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -93,22 +116,7 @@ export function createPlaceLoader(fetchFn = (...a) => fetch(...a)) {
   let loading = null;
   return function load() {
     if (!loading) {
-      loading = (async () => {
-        let res;
-        try {
-          res = await fetchFn(PLACES_URL);
-        } catch (err) {
-          throw new DataError("dataLoadFailed", `places.json: ${err && err.message}`);
-        }
-        if (!res || !res.ok) throw new DataError("dataLoadFailed", `places.json: HTTP ${res && res.status}`);
-        let body;
-        try {
-          body = await res.json();
-        } catch (err) {
-          throw new DataError("dataCorrupt", "places.json: invalid JSON");
-        }
-        return new PlaceIndex(parsePlaces(body));
-      })();
+      loading = (async () => new PlaceIndex(parsePlaces(await fetchJson(fetchFn, PLACES_URL))))();
       loading.catch(() => { loading = null; });
     }
     return loading;

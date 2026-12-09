@@ -85,7 +85,40 @@ ATTACH_RADIUS_M = 20
 PLACE_KINDS = {"neighbourhood": "町丁目", "quarter": "大字", "suburb": "地区"}
 # 名前の付いた信号（highway=traffic_signals）の呼び名
 SIGNAL_KIND = "交差点"
+# 駅（railway=station・halt、public_transport=station）とバス停（highway=bus_stop、バスの乗り場）の呼び名
+STATION_KIND = "駅"
+BUS_STOP_KIND = "バス停"
+# 探せる施設: (OSM のキー, 値, 画面の呼び名)。この順で検索結果に並ぶ（駅・地名のあと、バス停・交差点の前）。
+# 目印になりやすく、数が多すぎないものを選んだ（飲食店・会社・建物などは入れない）
+POI_KINDS = [
+    ("amenity", "townhall", "役所"),
+    ("amenity", "university", "大学"),
+    ("amenity", "college", "学校"),
+    ("amenity", "school", "学校"),
+    ("amenity", "kindergarten", "幼稚園・保育園"),
+    ("amenity", "childcare", "幼稚園・保育園"),
+    ("amenity", "hospital", "病院"),
+    ("amenity", "clinic", "診療所"),
+    ("amenity", "library", "図書館"),
+    ("amenity", "community_centre", "公民館・集会所"),
+    ("amenity", "police", "警察"),
+    ("amenity", "fire_station", "消防署"),
+    ("amenity", "post_office", "郵便局"),
+    ("tourism", "museum", "博物館・美術館"),
+    ("tourism", "attraction", "名所"),
+    ("leisure", "park", "公園"),
+    ("leisure", "sports_centre", "運動施設"),
+    ("leisure", "stadium", "運動施設"),
+    ("amenity", "place_of_worship", "寺社・教会"),
+    ("shop", "department_store", "商業施設"),
+    ("shop", "mall", "商業施設"),
+    ("shop", "supermarket", "スーパー"),
+    ("shop", "convenience", "コンビニ"),
+    ("tourism", "hotel", "ホテル"),
+    ("aeroway", "aerodrome", "空港"),
+]
 # 同じ市区町村・同じ名前・同じ種別で、この距離（m）以内のものは 1 つに畳む
-PLACE_MERGE_M = {"交差点": 150, "_other": 200}
+# （駅は鉄道会社ごとに点があるので広め。バス停は上りと下りの 2 つの点をまとめる）
+PLACE_MERGE_M = {"交差点": 150, "駅": 400, "バス停": 150, "_other": 200}
 # 検索結果の最大件数（これより多いときは「打ち切った」と画面に出す）
 PLACE_MAX_RESULTS = 8
