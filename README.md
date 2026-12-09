@@ -128,6 +128,9 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 
 ## 出典とライセンス
 
+- このリポジトリのプログラム: MIT License（`LICENSE`）。下の外部のデータと部品は、それぞれの条件に従います（`public/vendor/leaflet/` は BSD-2-Clause）。
+- アイコン（`public/favicon.svg`・`favicon.ico`・`apple-touch-icon.png`）: このリポジトリで作成（MIT）。緑の地に、事故の点（赤）を避けて通る道。
+
 - 事故データ: 警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成。<https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html>。公共データ利用規約 第1.0版（PDL1.0）、<https://www.npa.go.jp/rules/index.html>。事故の地点を道に結び付け、件数にするなどの加工をしています。
 - 道路データと地名検索（駅・バス停・施設・地名）のデータ: © OpenStreetMap contributors、ODbL。<https://www.openstreetmap.org/copyright>
 - 住所検索のデータ: 「位置参照情報ダウンロードサービス」（国土交通省）（<https://nlftp.mlit.go.jp/isj/>）を加工して作成。令和7年版（街区レベル 24.0a・大字町丁目レベル 19.0b、データ基準日 令和7年7月1日、2026-05-29 提供開始。<https://nlftp.mlit.go.jp/isj_news.html>）。利用規約は「位置参照情報ダウンロードサービスコンテンツ利用規約」（令和2年4月1日制定、政府標準利用規約 第2.0版準拠、CC BY 4.0 と互換。<https://nlftp.mlit.go.jp/ksj/other/agreement_02.html>、2026-12-09 確認）。出典と加工したことを書けば、複製・公衆送信・加工ができ、商用利用もできます。2026-12-09 にユーザーの了承を得て規約に同意し、47 都道府県分を取得しました（`<作業の場所>/raw/isj/R7/`。取得元 `https://nlftp.mlit.go.jp/isj/dls/data/<版>/<都道府県コード>000-<版>.zip`）。
