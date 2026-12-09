@@ -7,7 +7,19 @@ import { DataError } from "./data.js";
 export const PLACES_URL = DATA_BASE + "places.json";
 
 // 表記ゆれを畳む: 全角英数→半角、大文字→小文字、空白を除く
-export const norm = (t) => String(t ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+const KANJI_DIGIT = { 〇: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+// 漢数字の並び（十を 1 つまで）を算用数字にする。OSM の名前は「南4条西」「北24条」のように書くことが多いため。
+// 名前と検索語の両方に当てるので、「一宮」も「1宮」になるが、どちらで探しても見つかる
+const kanjiNum = (m) => {
+  const i = m.indexOf("十");
+  if (i < 0) return m.split("").map((c) => KANJI_DIGIT[c]).join("");
+  if (m.indexOf("十", i + 1) >= 0 || i > 1 || m.length - i > 2) return m;
+  const tens = i === 0 ? 1 : KANJI_DIGIT[m[0]];
+  const ones = i === m.length - 1 ? 0 : KANJI_DIGIT[m[i + 1]];
+  return String(tens * 10 + ones);
+};
+export const norm = (t) => String(t ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, "")
+  .replace(/[〇一二三四五六七八九十]+/g, kanjiNum);
 
 function corrupt(detail) { throw new DataError("dataCorrupt", "places " + detail); }
 
