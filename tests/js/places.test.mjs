@@ -19,6 +19,25 @@ test("norm folds width, case and spaces", () => {
   assert.equal(norm(" ＡＢＣ　公園 前 "), "abc公園前");
 });
 
+test("norm reads kanji numerals as digits (札幌の「南4条西」を「南四条西」でも探せる)", () => {
+  assert.equal(norm("南四条西"), "南4条西");
+  assert.equal(norm("北二十四条"), "北24条");
+  assert.equal(norm("十条"), "10条");
+  assert.equal(norm("三十条"), "30条");
+  assert.equal(norm("十五丁目"), "15丁目");
+  assert.equal(norm("二〇二五"), "2025");
+  assert.equal(norm("一宮"), norm("1宮"));
+});
+
+test("search finds arabic-numeral names from a kanji-numeral query", () => {
+  const idx = new PlaceIndex(parsePlaces({
+    formatVersion: 1, maxResults: 10, kinds: ["町丁目"], munis: ["札幌市中央区"],
+    name: ["南4条西10丁目"], k: [0], m: [0], lat: [4305000], lon: [14135000],
+  }));
+  assert.equal(idx.search("札幌市中央区 南四条西").hits.length, 1);
+  assert.equal(idx.search("南四条西十丁目").hits[0].name, "南4条西10丁目");
+});
+
 test("search returns name, kind, municipality and coordinates", () => {
   const idx = new PlaceIndex(parsePlaces(sample()));
   const r = idx.search("辻堂");
