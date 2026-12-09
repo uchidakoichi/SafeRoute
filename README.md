@@ -118,6 +118,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 | 同じ地名を畳む距離 | 交差点 150 m、それ以外 200 m | 大きな交差点の複数の信号や、点と面の二重登録を 1 つにする目安（KansuiNational と同じ値） | `tools/build/config.py` `PLACE_MERGE_M` |
 | 地名検索の最大件数 | 8 件 | 画面で選びやすい数として決めた（KansuiNational と同じ値） | `tools/build/config.py` `PLACE_MAX_RESULTS` |
 | 車の速さ（`maxspeed` が無いとき） | motorway 80、trunk 50、primary 40、secondary 40、tertiary 30、unclassified 30、residential 20、living_street 10、service 15、`*_link` 30（km/h） | 道の種類ごとの一般的な目安として決めた | `tools/build/config.py` `CAR_SPEED_KMH` |
+| 車の速さとして受け取る `maxspeed` の上限 | 120 km/h（超える値と 0 は書き誤りとみなし、上の道の種類の速さを使う） | 日本で見かける最も高い制限速度に合わせて決めた。北海道に `maxspeed=560` の道があった | `tools/build/config.py` `CAR_MAXSPEED_MAX_KMH` |
 
 重さは、事故の地点・種類・程度だけで決めます。道の種類による罰や、交通量の補正は入れていません。
 

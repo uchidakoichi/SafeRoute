@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
 from .config import (
-    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS,
+    BIKE_ONLY_IF_TAGGED, CAR_HIGHWAYS, CAR_MAXSPEED_MAX_KMH, CAR_SPEED_KMH, EDGE_IDS_PER_WAY, NO_ACCESS_HIGHWAYS,
 )
 
 # 辺の通れる手段。FWD は辺の a→b（way の node 順）の向き。
@@ -155,7 +155,10 @@ def _car_kmh(tags: dict) -> float:
     m = _SPEED_RE.match(tags.get("maxspeed", ""))
     if m:
         v = float(m.group(1))
-        return v * 1.609344 if m.group(2) else v
+        if m.group(2):
+            v *= 1.609344
+        if 0 < v <= CAR_MAXSPEED_MAX_KMH:
+            return v
     return float(CAR_SPEED_KMH.get(tags.get("highway"), 0))
 
 

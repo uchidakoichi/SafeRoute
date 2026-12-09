@@ -72,6 +72,9 @@ CAR_SPEED_KMH = {
     "motorway_link": 30, "trunk_link": 30, "primary_link": 30,
     "secondary_link": 30, "tertiary_link": 30,
 }
+# maxspeed として受け取る上限（km/h）。これを超える値と 0 以下は OSM の書き誤りとみなし、道の種類の速さを使う
+# （北海道の secondary に maxspeed=560 があった）。自主基準（日本で見かける最も高い制限速度 120 km/h に合わせた）
+CAR_MAXSPEED_MAX_KMH = 120
 
 # 事故を辺に結び付ける半径（m）。自主基準（設計者の判断。公式の根拠なし）
 ATTACH_RADIUS_M = 20
