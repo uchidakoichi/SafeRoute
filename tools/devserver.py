@@ -55,12 +55,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--data", help="/data/ で配る場所（既定 <作業の場所>/data）")
     args = ap.parse_args()
-    try:
-        data = os.path.join(work_dir(), "data")
-    except WorkDirMissing as e:
-        print("エラー: " + str(e), file=sys.stderr)
-        return 2
+    if args.data:
+        data = os.path.abspath(args.data)
+    else:
+        try:
+            data = os.path.join(work_dir(), "data")
+        except WorkDirMissing as e:
+            print("エラー: " + str(e), file=sys.stderr)
+            return 2
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, directory=PUBLIC, data_dir=data))
     print(f"http://localhost:{args.port}/  (public/ と {data} を /data/ で配信)")
     srv.serve_forever()

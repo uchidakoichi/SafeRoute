@@ -183,6 +183,15 @@ class GraphTest(unittest.TestCase):
         i, _ = find_edge(g, osm, 1, 2)
         self.assertEqual(g.edges[i].car_kmh, 50)
 
+    def test_car_speed_ignores_implausible_maxspeed(self):
+        # OSM の誤り（北海道の secondary に maxspeed=560）は書かれていないものとして道の種類の速さにする
+        osm = load()
+        for v, want in (("560", 20), ("0", 20), ("120", 120), ("75 mph", 20)):
+            osm["elements"][16]["tags"]["maxspeed"] = v
+            g = build_graph(osm)
+            i, _ = find_edge(g, osm, 1, 2)
+            self.assertEqual(g.edges[i].car_kmh, want, v)
+
     def test_no_left_turn_ban(self):
         osm = load()
         g = build_graph(osm)

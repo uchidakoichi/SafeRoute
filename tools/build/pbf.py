@@ -120,6 +120,202 @@ def region_codes(path) -> dict:
     return counts
 
 
+# --- 地域（1 次区画）ごとの PBF に分ける ------------------------------------------------------------
+#
+# 地域の PBF には、read_pbf(全体, read_box(地域, margin)) が使うものがすべて入る:
+#   読む範囲の中の node すべて、読む範囲に node を 1 つでも持つ highway の way（丸ごと）とその node すべて
+#   （範囲の外の node も）、使う way がすべてその地域に入る type=restriction の relation。
+# このため read_pbf(地域の PBF, 同じ範囲) は全体から読んだものと同じ elements を返す
+# （統計 restrictions_dropped だけは違う。地域の PBF に入らない relation は数えないため）。
+#
+# メモリ: node の座標は osmium の表（C++ 側、flex_mem）に持つ。Python に持つのは、範囲の外の node（境をまたぐ
+# way の、地域の読む範囲の外の node → 地域のビット）、右左折禁止とそれが使う way だけ。全体の node の集合は持たない。
+# 地域ごとの osmium.IdTracker は使わない（ID の集合は 2^22 個ごとのビット表で、ID が全国に散らばる node では
+# 地域 1 つで最大 1.6 GB になる）。地域の writer はすべて同時に開き、1 つのスレッドプールを使う。
+#
+# 3 回読む: ① relation（右左折禁止の way）、② way（座標の表を作りながら。範囲の外の node と、右左折禁止が使う way
+# の地域を集める）、③ すべて（座標の表を作りながら書き出す。way の地域は node の座標から計算し直す）。
+
+# 分け方の版（split.json の splitFormat）。分け方を変えたら上げる。版が違う地域の PBF は使わない
+SPLIT_FORMAT = 1
+SPLIT_MANIFEST = "split.json"
+_PBF_SUFFIX = ".osm.pbf"
+_PART_SUFFIX = ".part.osm.pbf"
+
+
+def _is_restriction(rel) -> bool:
+    return rel.tags.get("type") == "restriction"
+
+
+def _way_regions(way, locator):
+    """way の node ごとの地域（tuple のリスト）と、その和（way が入る地域の set）。"""
+    per_node = []
+    union = set()
+    for n in way.nodes:
+        loc = n.location
+        regs = locator.at(loc.lat, loc.lon) if loc.valid() else ()
+        per_node.append(regs)
+        union.update(regs)
+    return per_node, union
+
+
+def _plan_regions(src, locator):
+    """① と ②。範囲の外の node の ID → 地域のビット、右左折禁止の ID → 入る地域の set を返す。"""
+    bit = {c: 1 << i for i, c in enumerate(locator.codes)}
+    rel_ways = {}  # 右左折禁止の ID → 使う way の ID（tuple）
+    for r in osmium.FileProcessor(src, osmium.osm.RELATION).with_filter(
+            osmium.filter.TagFilter(("type", "restriction"))):
+        rel_ways[r.id] = tuple(m.ref for m in r.members if m.type == "w")
+    want_ways = {w for ws in rel_ways.values() for w in ws}
+
+    outside = {}
+    way_regs = {}  # 右左折禁止が使う way → 入る地域
+    fp = (osmium.FileProcessor(src, osmium.osm.NODE | osmium.osm.WAY).with_locations()
+          .with_filter(osmium.filter.EntityFilter(osmium.osm.WAY))
+          .with_filter(_highway_filter()))
+    for w in fp:
+        per_node, union = _way_regions(w, locator)
+        if not union:
+            continue
+        if w.id in want_ways:
+            way_regs[w.id] = union
+        if len(union) == 1 and all(len(r) == 1 for r in per_node):
+            continue  # すべての node がその地域の範囲の中
+        for c in union:
+            b = bit[c]
+            for n, regs in zip(w.nodes, per_node):
+                if c not in regs:
+                    outside[n.ref] = outside.get(n.ref, 0) | b
+
+    everywhere = set(locator.codes)
+    rel_regs = {}
+    for rid, ws in rel_ways.items():
+        regs = set(everywhere)  # way を使わない右左折禁止は、read_pbf ではどの範囲でも残る
+        for w in ws:
+            regs &= way_regs.get(w, set())
+        if regs:
+            rel_regs[rid] = regs
+    return outside, rel_regs
+
+
+def _write_regions(src, header, locator, outside, rel_regs, parts):
+    """③。parts = 地域 → 書く場所。地域ごとの node・way・relation の数を返す。"""
+    codes = locator.codes
+    counts = {c: [0, 0, 0] for c in codes}
+    pool = osmium.io.ThreadPool()
+    writers = {}
+    try:
+        for c in codes:
+            writers[c] = osmium.SimpleWriter(parts[c], header=header, overwrite=True, thread_pool=pool)
+        by_bit = list(codes)
+        fp = osmium.FileProcessor(src).with_locations()
+        for o in fp:
+            if o.is_node():
+                loc = o.location
+                if not loc.valid():
+                    continue
+                regs = locator.at(loc.lat, loc.lon)
+                bits = outside.get(o.id, 0)
+                if bits:
+                    regs = set(regs)
+                    i = 0
+                    while bits:
+                        if bits & 1:
+                            regs.add(by_bit[i])
+                        bits >>= 1
+                        i += 1
+                for c in regs:
+                    writers[c].add_node(o)
+                    counts[c][0] += 1
+            elif o.is_way():
+                if "highway" not in o.tags:
+                    continue
+                for c in _way_regions(o, locator)[1]:
+                    writers[c].add_way(o)
+                    counts[c][1] += 1
+            elif o.is_relation():
+                regs = rel_regs.get(o.id)
+                if regs and _is_restriction(o):
+                    for c in regs:
+                        writers[c].add_relation(o)
+                        counts[c][2] += 1
+    finally:
+        for w in writers.values():
+            w.close()
+    return counts
+
+
+def split_regions(src, codes, margin, out_dir) -> dict:
+    """絞った PBF src を、地域（1 次区画）ごとの PBF <out_dir>/<地域>.osm.pbf に分ける。
+
+    範囲は regions.read_box(地域, margin)（地域の工程が読む範囲と同じ）。書きかけは <地域>.part.osm.pbf に書き、
+    すべて書き終えてから名前を変える。返す値: paths（地域 → 場所）・counts（地域 → [node, way, relation] の数）・
+    outsideNodes（範囲の外の node の数）・seconds。
+    """
+    import time
+    from .regions import RegionLocator
+
+    t0 = time.time()
+    src = str(src)
+    locator = RegionLocator(codes, margin)
+    os.makedirs(out_dir, exist_ok=True)
+    parts = {c: os.path.join(out_dir, c + _PART_SUFFIX) for c in locator.codes}
+    paths = {c: os.path.join(out_dir, c + _PBF_SUFFIX) for c in locator.codes}
+    reader = osmium.io.Reader(src, osmium.osm.NOTHING)
+    try:
+        header = reader.header()
+    finally:
+        reader.close()
+    try:
+        outside, rel_regs = _plan_regions(src, locator)
+        counts = _write_regions(src, header, locator, outside, rel_regs, parts)
+        for c in locator.codes:
+            os.replace(parts[c], paths[c])
+    except BaseException:
+        for p in parts.values():
+            if os.path.exists(p):
+                os.remove(p)
+        raise
+    return {"paths": paths, "counts": counts, "outsideNodes": len(outside), "seconds": round(time.time() - t0, 1)}
+
+
+def _src_stamp(src):
+    st = os.stat(str(src))
+    return {"src": os.path.basename(str(src)), "srcSize": st.st_size, "srcMtimeNs": st.st_mtime_ns}
+
+
+def ensure_split(src, codes, margin, out_dir) -> dict:
+    """地域 → 地域の PBF の場所。<out_dir>/split.json（分け終えてから書く一覧）があり、分け方の版・margin・元の PBF
+    （大きさと更新時刻）が同じで、codes をすべて含んでいれば使い回す。そうでなければ codes で分け直す。"""
+    codes = sorted(set(codes))
+    manifest_path = os.path.join(out_dir, SPLIT_MANIFEST)
+    want = dict(_src_stamp(src), splitFormat=SPLIT_FORMAT, margin=margin)
+    if os.path.exists(manifest_path):
+        try:
+            with open(manifest_path, encoding="utf-8") as f:
+                m = json.load(f)
+        except (OSError, ValueError):
+            m = {}
+        if (all(m.get(k) == v for k, v in want.items()) and set(codes) <= set(m.get("codes", []))
+                and all(os.path.exists(os.path.join(out_dir, c + _PBF_SUFFIX)) for c in codes)):
+            return {c: os.path.join(out_dir, c + _PBF_SUFFIX) for c in codes}
+    # 分け直す: 一覧を先に消し（途中で止まったら使わない）、前の地域の PBF と書きかけも消す
+    os.makedirs(out_dir, exist_ok=True)
+    if os.path.exists(manifest_path):
+        os.remove(manifest_path)
+    for f in os.listdir(out_dir):
+        if f.endswith(_PBF_SUFFIX):
+            os.remove(os.path.join(out_dir, f))
+    res = split_regions(src, codes, margin, out_dir)
+    m = dict(want, codes=codes, seconds=res["seconds"], outsideNodes=res["outsideNodes"],
+             counts=res["counts"], bytes={c: os.path.getsize(p) for c, p in res["paths"].items()})
+    tmp = manifest_path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(m, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(tmp, manifest_path)
+    return res["paths"]
+
+
 def _highway_filter():
     return osmium.filter.KeyFilter("highway").enable_for(osmium.osm.WAY)
 
