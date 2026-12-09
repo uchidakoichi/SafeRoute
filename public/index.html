@@ -39,16 +39,6 @@
       </div>
     </fieldset>
 
-    <fieldset class="group">
-      <legend id="safety-legend"></legend>
-      <div class="seg">
-        <input type="radio" name="safety" id="safety-weak" value="weak"><label for="safety-weak" id="safety-weak-label"></label>
-        <input type="radio" name="safety" id="safety-mid" value="mid"><label for="safety-mid" id="safety-mid-label"></label>
-        <input type="radio" name="safety" id="safety-strong" value="strong"><label for="safety-strong" id="safety-strong-label"></label>
-      </div>
-      <p id="safety-help" class="help"></p>
-    </fieldset>
-
     <fieldset class="group point" id="pt-from">
       <legend class="pt-legend"></legend>
       <p class="pt-value" aria-live="polite"></p>
@@ -88,7 +78,7 @@
     </fieldset>
     <p id="search-note" class="help"></p>
 
-    <button type="button" id="find" class="primary"></button>
+    <button type="button" id="find" class="primary" hidden></button>
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <section id="result" class="result" hidden>
@@ -110,12 +100,18 @@
           </tbody>
         </table>
       </div>
+      <div class="safety">
+        <label for="safety" id="safety-legend" class="safety-legend"></label>
+        <input type="range" id="safety" min="0" max="9" step="1">
+        <div class="safety-ends" aria-hidden="true"><span id="safety-min-label"></span><span id="safety-max-label"></span></div>
+        <p id="safety-help" class="help"></p>
+      </div>
       <ul id="result-notes" class="notes"></ul>
     </section>
 
     <div class="acc-row">
-      <label class="check"><input type="checkbox" id="acc-toggle"> <span id="acc-toggle-label"></span></label>
-      <p id="acc-legend" class="legend" hidden>
+      <label class="check"><input type="checkbox" id="acc-toggle" checked> <span id="acc-toggle-label"></span></label>
+      <p id="acc-legend" class="legend">
         <span class="dot dot-fatal" aria-hidden="true"></span><span id="legend-fatal"></span>
         <span class="dot dot-injury" aria-hidden="true"></span><span id="legend-injury"></span>
       </p>

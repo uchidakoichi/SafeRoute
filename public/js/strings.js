@@ -16,8 +16,10 @@ export const S = {
   categories: { 1: "歩行者が関わる事故", 2: "自転車が関わる事故", 4: "車・バイクが関わる事故" },
 
   safetyLegend: "安全重視度",
-  safety: { weak: "弱", mid: "中", strong: "強" },
-  safetyHelp: "強いほど事故の多い道を大きく避けます（遠回りは最短の1.5倍まで）。",
+  safetyMin: "距離を優先",
+  safetyMax: "事故を避ける",
+  safetyValue: (lv, max) => `${lv + 1} / ${max + 1}`,
+  safetyHelp: "動かすと探し直します。右へ動かすほど、遠回りしてでも事故の多い道を避けます（遠回りは最短の1.5倍まで）。",
 
   fromLegend: "出発地",
   toLegend: "目的地",
@@ -46,7 +48,7 @@ export const S = {
   placeLabel: (p) => `${p.muni} ${p.name}`,
   swap: "出発地と目的地を入れ替える",
 
-  findRoute: "ルートを探す",
+  findRoute: "もう一度探す",
   finding: "ルートを探しています…",
   needPoints: "出発地と目的地を決めてください。",
 

@@ -153,6 +153,10 @@ thead th { background: #f4f4f4; font-size: 0.85rem; }
   td::before { content: attr(data-label); color: var(--muted); }
   .tagline { display: none; }
 }
+.safety { margin: 0.6rem 0 0; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
+.safety-legend { font-weight: bold; }
+.safety input[type="range"] { display: block; width: 100%; min-height: 44px; margin: 0.2rem 0 0; accent-color: var(--accent); }
+.safety-ends { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
 .notes { margin: 0.4rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
 
 .acc-row { margin: 0.6rem 0; }

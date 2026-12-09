@@ -1,12 +1,15 @@
 // 移動手段・事故の種類・安全重視度をブラウザに覚える（localStorage）
-import { DEFAULT_CATEGORIES, SAFETY_LEVELS, DEFAULT_SAFETY, DEFAULT_VIEW } from "./config.js";
+import { DEFAULT_CATEGORIES, SAFETY_STEPS, DEFAULT_SAFETY, DEFAULT_VIEW } from "./config.js";
 
 export const SETTINGS_KEY = "saferoute.settings.v1";
 const DEFAULT_MODE = "foot";
 
 const isMode = (m) => typeof m === "string" && Object.prototype.hasOwnProperty.call(DEFAULT_CATEGORIES, m);
 const isCategories = (c) => Number.isInteger(c) && c >= 0 && c <= 7;
-const isSafety = (s) => typeof s === "string" && Object.prototype.hasOwnProperty.call(SAFETY_LEVELS, s);
+const isSafety = (s) => Number.isInteger(s) && s >= 0 && s < SAFETY_STEPS.length;
+// 1.0 までの 3 段（弱・中・強）を、近いスライダーの段に読み替える
+const OLD_SAFETY = { weak: 1, mid: DEFAULT_SAFETY, strong: 7 };
+const safetyOf = (s) => (isSafety(s) ? s : Object.prototype.hasOwnProperty.call(OLD_SAFETY, s) ? OLD_SAFETY[s] : DEFAULT_SAFETY);
 
 function defaultStorage() {
   try { return globalThis.localStorage || null; } catch { return null; }
@@ -18,7 +21,7 @@ export function normalizeSettings(raw) {
   return {
     mode,
     categories: isMode(r.mode) && isCategories(r.categories) ? r.categories : DEFAULT_CATEGORIES[mode],
-    safetyLevel: isSafety(r.safetyLevel) ? r.safetyLevel : DEFAULT_SAFETY,
+    safetyLevel: safetyOf(r.safetyLevel),
   };
 }
 

@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MeshStore } from "../../public/js/meshstore.js";
-import { edgeWeight, findRoute, planRoutes, sameRoute } from "../../public/js/router.js";
+import { edgeWeight, findRoute, planRoutes, sameRoute, safetyStep } from "../../public/js/router.js";
 import { meshCode } from "../../public/js/mesh.js";
-import { LONG_ROUTE, STORE_MAX_RAW_BYTES } from "../../public/js/config.js";
+import { LONG_ROUTE, STORE_MAX_RAW_BYTES, SAFETY_STEPS, DEFAULT_SAFETY } from "../../public/js/config.js";
 import { partition, fakeServer, snapMarks, gridNet, oracle, edgeCost, rng, nodeLatLon } from "./meshkit.mjs";
 
 const ALL = 7;
@@ -85,7 +85,7 @@ test("shortest ignores accidents", async () => {
 
 test("safer avoids accident edges", async () => {
   const { store } = await storeOf(smallNet());
-  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "ok");
   assert.deepEqual(ks(store, res.shortest), [0, 1]);
   assert.deepEqual(ks(store, res.safer), [2, 3]);
@@ -96,7 +96,7 @@ test("safer avoids accident edges", async () => {
 
 test("no categories gives shortest", async () => {
   const { store } = await storeOf(smallNet());
-  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: 0, safetyLevel: "strong" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: 0, safetyLevel: 9 });
   assert.equal(res.status, "ok");
   assert.deepEqual(res.safer.edges, res.shortest.edges);
   // 件数は全種類で数える
@@ -143,30 +143,44 @@ test("detour cap halves safety", async () => {
   const { store } = await storeOf(smallNet((r) => {
     r.edges[2].len = 1600; r.edges[3].len = 1600; r.edges[4].flags = 0; r.edges[5].flags = 0;
   }));
-  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "strong" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 9 });
   assert.equal(res.status, "ok");
   assert.ok(res.safer.distanceM <= res.shortest.distanceM * 1.5);
-  assert.ok(res.detourCapped || res.safetyUsed < 8);
+  assert.ok(res.detourCapped || res.safetyUsed < SAFETY_STEPS[9]);
   assert.deepEqual(ks(store, res.safer), [0, 1]);
 });
 
 test("detour within cap keeps the requested safety", async () => {
   const { store } = await storeOf(smallNet());
-  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "strong" });
-  assert.equal(res.safetyUsed, 8);
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 9 });
+  assert.equal(res.safetyUsed, SAFETY_STEPS[9]);
+  assert.equal(res.detourCapped, false);
+});
+
+test("safety steps: increasing, out of range falls back to the default step", () => {
+  for (let i = 1; i < SAFETY_STEPS.length; i++) assert.ok(SAFETY_STEPS[i] > SAFETY_STEPS[i - 1]);
+  assert.equal(safetyStep(0), SAFETY_STEPS[0]);
+  for (const bad of [-1, SAFETY_STEPS.length, "mid", undefined, 1.5]) assert.equal(safetyStep(bad), SAFETY_STEPS[DEFAULT_SAFETY]);
+});
+
+test("the weakest step keeps the shortest when avoiding costs more than it saves", async () => {
+  // 迂回 240 m（40 m の遠回り）。最短の事故をすべて避ける価値 = 段の値 × 200 m。0.05 × 200 = 10 m < 40 m
+  const { store } = await storeOf(smallNet());
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 0 });
+  assert.deepEqual(ks(store, res.safer), [0, 1]);
   assert.equal(res.detourCapped, false);
 });
 
 test("same start and goal", async () => {
   const { store } = await storeOf(smallNet());
-  const res = await planRoutes(store, { mode: "foot", from: A, to: { lat: 35.00001, lon: 139.00001 }, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: { lat: 35.00001, lon: 139.00001 }, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "same");
 });
 
 test("unreachable returns null; islands are not snap targets", async () => {
   const { store, find } = await small();
   assert.equal(await find({ mode: "foot", from: 0, to: 5 }), null);
-  const res = await planRoutes(store, { mode: "foot", from: A, to: ISLAND, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: ISLAND, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "snapFailedTo");
 });
 
@@ -176,7 +190,7 @@ test("start next to a small island snaps to the main network", async () => {
     Object.assign(r.nodes[5], { lat: 35000100, lon: 139000000 });
     Object.assign(r.nodes[6], { lat: 35000100, lon: 139000100 });
   }));
-  const res = await planRoutes(store, { mode: "foot", from: { lat: 35.0001, lon: 139.00005 }, to: C, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: { lat: 35.0001, lon: 139.00005 }, to: C, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "ok");
   assert.equal(res.shortest.distanceM, 200);
 });
@@ -184,11 +198,11 @@ test("start next to a small island snaps to the main network", async () => {
 test("snap fails far from usable road", async () => {
   const { store } = await storeOf(smallNet());
   const far = { lat: 35.0, lon: 139.02 }; // 同じ区画の中、道から約 1.6 km
-  assert.equal((await planRoutes(store, { mode: "foot", from: far, to: C, categories: ALL, safetyLevel: "mid" })).status, "snapFailedFrom");
-  assert.equal((await planRoutes(store, { mode: "foot", from: A, to: far, categories: ALL, safetyLevel: "mid" })).status, "snapFailedTo");
+  assert.equal((await planRoutes(store, { mode: "foot", from: far, to: C, categories: ALL, safetyLevel: DEFAULT_SAFETY })).status, "snapFailedFrom");
+  assert.equal((await planRoutes(store, { mode: "foot", from: A, to: far, categories: ALL, safetyLevel: DEFAULT_SAFETY })).status, "snapFailedTo");
   // 車の通れない道しか近くにない
   const footOnly = await storeOf(smallNet((r) => { for (const e of r.edges) e.flags = 1; }));
-  assert.equal((await planRoutes(footOnly.store, { mode: "car", from: A, to: C, categories: ALL, safetyLevel: "mid" })).status, "snapFailedFrom");
+  assert.equal((await planRoutes(footOnly.store, { mode: "car", from: A, to: C, categories: ALL, safetyLevel: DEFAULT_SAFETY })).status, "snapFailedFrom");
 });
 
 test("counts are unweighted", async () => {
@@ -212,7 +226,7 @@ test("detour cap: every halving still too long gives shortest with detourCapped"
       r.edges[0].acc.push(id); r.edges[1].acc.push(id);
     }
   }));
-  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, safetyLevel: 9 });
   assert.equal(res.status, "ok");
   assert.equal(res.detourCapped, true);
   assert.equal(res.safetyUsed, 0);
@@ -226,7 +240,7 @@ test("sameRoute compares edge sequences, not object identity", async () => {
   const b = await find({ mode: "foot", from: 0, to: 2, safety: 0.01 }); // 別の計算でも同じ道
   assert.notEqual(a, b);
   assert.equal(sameRoute(a, b), true);
-  const c = await find({ mode: "foot", from: 0, to: 2, safety: 8 });
+  const c = await find({ mode: "foot", from: 0, to: 2, safety: 1000 });
   assert.equal(sameRoute(a, c), false);
   assert.equal(sameRoute({ edges: [0], dirs: [1] }, { edges: [0], dirs: [-1] }), false);
   assert.equal(sameRoute(null, a), false);
@@ -280,7 +294,7 @@ test("planRoutes across meshes matches the reference and reads only nearby meshe
   const { store, srv } = await storeOf(grid, { maxCarKmh: 60 });
   const from = { lat: a.lat / 1e6, lon: a.lon / 1e6 }, to = { lat: b.lat / 1e6, lon: b.lon / 1e6 };
   for (const mode of ["foot", "bike", "car"]) {
-    const res = await planRoutes(store, { mode, from, to, categories: ALL, safetyLevel: "mid" });
+    const res = await planRoutes(store, { mode, from, to, categories: ALL, safetyLevel: DEFAULT_SAFETY });
     assert.equal(res.status, "ok", mode);
     const want = oracle(grid, { mode, fromId: a.id, toId: b.id, categories: ALL, safety: 0 });
     const c = routeCost(grid, mode, gids(store, res.shortest), ALL, 0);
@@ -297,16 +311,16 @@ test("outOfArea when the start or the goal has no data", async () => {
   const { store, srv } = await storeOf(grid);
   const inside = nodeLatLon(grid, 1000003 + 3 * 1000 + 2);
   const outside = { lat: 36.5, lon: 140.5 };
-  assert.deepEqual(await planRoutes(store, { mode: "foot", from: outside, to: inside, categories: ALL, safetyLevel: "mid" }),
+  assert.deepEqual(await planRoutes(store, { mode: "foot", from: outside, to: inside, categories: ALL, safetyLevel: DEFAULT_SAFETY }),
     { status: "outOfArea", side: "from" });
-  assert.deepEqual(await planRoutes(store, { mode: "foot", from: inside, to: outside, categories: ALL, safetyLevel: "mid" }),
+  assert.deepEqual(await planRoutes(store, { mode: "foot", from: inside, to: outside, categories: ALL, safetyLevel: DEFAULT_SAFETY }),
     { status: "outOfArea", side: "to" });
   assert.equal(srv.log.meshes.length, 0);
 });
 
 test("tooFar beyond maxKm without reading, and when the read amount passes maxBytes", async () => {
   const a = nodeLatLon(grid, 1000003 + 2 * 1000 + 1), b = nodeLatLon(grid, 1000003 + 13 * 1000 + 30);
-  const q = { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" };
+  const q = { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: DEFAULT_SAFETY };
   const s1 = await storeOf(grid);
   assert.equal((await planRoutes(s1.store, q, { longRoute: { alwaysKm: 1, maxKm: 5, maxBytes: 1e9 } })).status, "tooFar");
   assert.equal(s1.srv.log.meshes.length, 0);
@@ -328,7 +342,7 @@ test("a mesh gone (404) with a new data version: index.json is read again once a
   const a = nodeLatLon(grid, 1000003 + 3 * 1000 + 2), b = nodeLatLon(grid, 1000003 + 12 * 1000 + 5);
   const srv = fakeServer(meshes, { missing: (c, v) => v === "20261208000000", nextVersion: { dataVersion: "20261209000000", meshes } });
   const store = new MeshStore({ fetchFn: srv.fetchFn, base: srv.base });
-  const res = await planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "ok");
   assert.equal(srv.log.index, 2);
 });
@@ -336,7 +350,7 @@ test("a mesh gone (404) with a new data version: index.json is read again once a
 test("a mesh gone (404) and still the same version: DataError after one index reload", async () => {
   const a = nodeLatLon(grid, 1000003 + 3 * 1000 + 2), b = nodeLatLon(grid, 1000003 + 12 * 1000 + 5);
   const { store, srv } = await storeOf(grid, { missing: () => true });
-  await assert.rejects(planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" }),
+  await assert.rejects(planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: DEFAULT_SAFETY }),
     (e) => e.name === "DataError" && e.key === "dataLoadFailed");
   assert.equal(srv.log.index, 2);
 });
@@ -344,7 +358,7 @@ test("a mesh gone (404) and still the same version: DataError after one index re
 test("route stats report meshes and bytes used", async () => {
   const a = nodeLatLon(grid, 1000003 + 3 * 1000 + 2), b = nodeLatLon(grid, 1000003 + 12 * 1000 + 5);
   const { store } = await storeOf(grid);
-  const res = await planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" });
+  const res = await planRoutes(store, { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.ok(res.stats.meshes >= 2);
   assert.ok(res.stats.bytes > 0);
   assert.equal(res.stats.bytes, store.bytesRead);
@@ -375,7 +389,7 @@ test("two big components: unreachable without searching, no extra meshes read", 
   const { store, srv } = await storeOf(net);
   assert.ok(Object.keys(store.index.meshes).length >= 4);
   const res = await planRoutes(store, { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 139.201 },
-    categories: ALL, safetyLevel: "mid" });
+    categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "unreachable");
   assert.equal(res.reason, "disconnected");
   assert.deepEqual([...new Set(srv.log.meshes)].sort(), ["523940", "523941"]);
@@ -391,7 +405,7 @@ test("destination snaps only to the origin's component", async () => {
   snapMarks(net, 3);
   const { store } = await storeOf(net);
   const res = await planRoutes(store, { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.0401, lon: 139.09 },
-    categories: ALL, safetyLevel: "mid" });
+    categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "ok");
   const last = res.shortest.edges.at(-1);
   const ids = [store.graph.nodeId[store.graph.edge.from[last]], store.graph.nodeId[store.graph.edge.to[last]]];
@@ -412,14 +426,14 @@ test("car never snaps to a one-way trap node", async () => {
   const { store } = await storeOf(net);
   // 出発地は 5 から約 9 m、1 から約 60 m
   const res = await planRoutes(store, { mode: "car", from: { lat: 35.0402, lon: 139.0606 }, to: { lat: 35.05, lon: 139.07 },
-    categories: ALL, safetyLevel: "mid" });
+    categories: ALL, safetyLevel: DEFAULT_SAFETY });
   assert.equal(res.status, "ok");
   const e0 = res.shortest.edges[0];
   const start = res.shortest.dirs[0] === 1 ? store.graph.edge.from[e0] : store.graph.edge.to[e0];
   assert.equal(store.graph.nodeId[start], 1);
   // 歩きなら 5 に寄せる（歩きは向きを無視）
   const foot = await planRoutes(store, { mode: "foot", from: { lat: 35.0402, lon: 139.0606 }, to: { lat: 35.05, lon: 139.07 },
-    categories: ALL, safetyLevel: "mid" });
+    categories: ALL, safetyLevel: DEFAULT_SAFETY });
   const f0 = foot.shortest.edges[0];
   assert.equal(store.graph.nodeId[foot.shortest.dirs[0] === 1 ? store.graph.edge.from[f0] : store.graph.edge.to[f0]], 5);
 });
@@ -431,7 +445,7 @@ test("hard read cap applies within the always-accepted distance", async () => {
   line(net, 1, 1, 35040000, lons);
   snapMarks(net, 3);
   const { store } = await storeOf(net);
-  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: "mid" };
+  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: DEFAULT_SAFETY };
   const total = Object.values(store.index.meshes).reduce((x, y) => x + y, 0);
   const ok = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: total } });
   assert.equal(ok.status, "ok");
@@ -457,7 +471,7 @@ test("safer search hitting the read cap keeps the shortest", async () => {
   snapMarks(net, 3);
   const { store } = await storeOf(net);
   assert.ok(store.has("523950"));
-  const req = { mode: "foot", from: { lat: 35.075, lon: 139.05 }, to: { lat: 35.075, lon: 139.07 }, categories: ALL, safetyLevel: "mid" };
+  const req = { mode: "foot", from: { lat: 35.075, lon: 139.05 }, to: { lat: 35.075, lon: 139.07 }, categories: ALL, safetyLevel: 9 };
   const res = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: store.size("523940") } });
   assert.equal(res.status, "ok");
   assert.equal(res.saferTooFar, true);
@@ -476,7 +490,7 @@ test("the read cap counts compressed (index) bytes, not decompressed ones", asyn
   for (let lon = 139060000; lon >= 138800000; lon -= 10000) lons.push(lon);
   line(net, 1, 1, 35040000, lons);
   snapMarks(net, 3);
-  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: "mid" };
+  const req = { mode: "foot", from: { lat: 35.04, lon: 139.06 }, to: { lat: 35.04, lon: 138.80 }, categories: ALL, safetyLevel: DEFAULT_SAFETY };
   const { store } = await storeOf(net);
   const total = Object.values(store.index.meshes).reduce((x, y) => x + y, 0);
   const ok = await planRoutes(store, req, { longRoute: { alwaysKm: 40, maxKm: 112, maxBytes: 1, hardMaxBytes: total } });
@@ -487,7 +501,7 @@ test("the read cap counts compressed (index) bytes, not decompressed ones", asyn
 
 test("before a new search, meshes are dropped when their raw bytes pass the limit", async () => {
   const a = nodeLatLon(grid, 1000003 + 2 * 1000 + 1), b = nodeLatLon(grid, 1000003 + 13 * 1000 + 30);
-  const q = { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: "mid" };
+  const q = { mode: "foot", from: a, to: b, categories: ALL, safetyLevel: DEFAULT_SAFETY };
   // 上限の内: 2 回目は読み直さない
   const s1 = await storeOf(grid);
   const r1 = await planRoutes(s1.store, q, { maxRawBytes: 1e12 });

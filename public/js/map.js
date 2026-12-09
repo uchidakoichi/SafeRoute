@@ -47,7 +47,8 @@ export function createMap(el, { onClick, onMove, view } = {}) {
 
   const routeLayer = L.layerGroup().addTo(map);
   const pointLayer = L.layerGroup().addTo(map);
-  const renderer = L.canvas({ padding: 0.5 });
+  // tolerance: 事故の点の周り 10 px まで押したことにする（小さい点を指で押しやすく）
+  const renderer = L.canvas({ padding: 0.5, tolerance: 10 });
   // 事故の点: 事故の番号 → 印。見えている区画の分だけ足す
   const accMarkers = new Map();
   const accidentLayer = L.featureGroup();
