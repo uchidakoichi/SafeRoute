@@ -6,6 +6,8 @@ export const SEVERITY_WEIGHT = { 1: 3, 2: 1 };
 // 道や手段ごとの事故の多さに合わせて、同じ段で同じくらいの強さになる
 export const SAFETY_STEPS = [0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1, 1.5, 2.5, 4];
 export const DEFAULT_SAFETY = 4;
+// 遠回りの上限（最短の何倍まで）。使う人が選ぶ。既定は 1.5 倍
+export const DETOUR_STEPS = [1.1, 1.2, 1.3, 1.5, 2, 3];
 export const MAX_DETOUR = 1.5;
 export const SNAP_MAX_M = 300;
 export const SPEED_KMH = { foot: 4.8, bike: 15 };
