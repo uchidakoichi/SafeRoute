@@ -4,7 +4,7 @@ import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
-import { createAddressLoader, looksLikeAddress } from "./address.js";
+import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
 import { createMap, visibleMeshCodes } from "./map.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -309,7 +309,7 @@ async function doSearch(which) {
   // 住所の町字と同じ町丁目・大字（同じ名前で、市区町村の名前が住所の側の終わりと同じ）は住所の方だけ出す
   const ah = a ? a.hits : [];
   const dup = (h) => (h.kind === "町丁目" || h.kind === "大字")
-    && ah.some((x) => x.name === h.name && x.muni.endsWith(h.muni));
+    && ah.some((x) => anorm(x.name) === anorm(h.name) && x.muni.endsWith(h.muni));
   const all = [...ah, ...p.hits.filter((h) => !dup(h))];
   const hits = all.slice(0, MAX_SEARCH_HITS);
   const more = all.length > MAX_SEARCH_HITS || p.more || !!(a && a.more);
