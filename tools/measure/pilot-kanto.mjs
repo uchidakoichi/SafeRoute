@@ -1,4 +1,4 @@
-// 関東の試し測り（node tools/measure/pilot-kanto.mjs [<作業の場所>/data]）。fetch の代わりに手元のファイルを読む。
+// 関東・全国の試し測り（node tools/measure/pilot-kanto.mjs [<作業の場所>/data] [1〜6]。5・6 は全国のデータで）。fetch の代わりに手元のファイルを読む。
 // 作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。区画は .bin.gz（MeshStore が戻す）。
 import fs from "node:fs";
 import path from "node:path";
@@ -29,6 +29,11 @@ const P = {
   横須賀: [35.2810, 139.6720], 川崎: [35.5313, 139.6968], 新横浜: [35.5075, 139.6170], 厚木: [35.4400, 139.3650],
   東京: [35.6812, 139.7671], 成田空港: [35.7647, 140.3864], 宇都宮: [36.5594, 139.8985], 高崎: [36.3228, 139.0127],
   千葉: [35.6131, 140.1134], 水戸: [36.3708, 140.4763],
+  // 全国（駅のあたり）
+  大阪: [34.7025, 135.4959], なんば: [34.6659, 135.5013], 京都: [34.9858, 135.7588], 神戸三宮: [34.6946, 135.1955],
+  明石: [34.6490, 134.9930], 名古屋: [35.1709, 136.8815], 栄: [35.1700, 136.9086], 岐阜: [35.4095, 136.7564],
+  札幌: [43.0687, 141.3508], すすきの: [43.0556, 141.3530], 博多: [33.5897, 130.4207], 天神: [33.5903, 130.3988],
+  佐賀: [33.2640, 130.2970], 仙台: [38.2601, 140.8822], 広島: [34.3976, 132.4753],
 };
 const ll = (n) => ({ lat: P[n][0], lon: P[n][1] });
 const km = (a, b) => haversineM(...P[a], ...P[b]) / 1000;
@@ -87,10 +92,8 @@ function dijkstra(g, mode, from, to, cats, safety) {
   return null;
 }
 
-if (only === "all" || only === "2") {
-  console.log("\n## 2. 1 次区画の境をまたぐ経路: A* と、周りの区画をすべて読んだ上の Dijkstra の費用");
+async function crossCheck(crossPairs) {
   const ix0 = JSON.parse(fs.readFileSync(path.join(DIR, "index.json"), "utf8"));
-  const crossPairs = [["藤沢", "鎌倉"], ["藤沢", "茅ヶ崎"], ["藤沢", "平塚"], ["湘南台", "鎌倉"], ["横浜", "横須賀"], ["川崎", "横浜"], ["横浜", "新横浜"], ["東京", "千葉"]];
   let bad = 0;
   for (const [a, b] of crossPairs) {
     const pa = meshCode(...P[a]), pb = meshCode(...P[b]);
@@ -120,6 +123,10 @@ if (only === "all" || only === "2") {
   }
   console.log("不一致:", bad);
 }
+if (only === "all" || only === "2") {
+  console.log("\n## 2. 1 次区画の境をまたぐ経路: A* と、周りの区画をすべて読んだ上の Dijkstra の費用");
+  await crossCheck([["藤沢", "鎌倉"], ["藤沢", "茅ヶ崎"], ["藤沢", "平塚"], ["湘南台", "鎌倉"], ["横浜", "横須賀"], ["川崎", "横浜"], ["横浜", "新横浜"], ["東京", "千葉"]]);
+}
 
 if (only === "all" || only === "3") {
   console.log("\n## 3. 長い経路（安全重視度 中、毎回新しい store）");
@@ -138,4 +145,19 @@ if (only === "all" || only === "4") {
   const tot = sizes.reduce((x, y) => x + y[1], 0);
   const vals = sizes.map((x) => x[1]).sort((x, y) => x - y);
   console.log("\n## 4. 区画", sizes.length, "合計（圧縮後）", tot, "中央値", vals[vals.length >> 1], "最大5", JSON.stringify(sizes.slice(0, 5)));
+}
+
+if (only === "5") {
+  console.log("\n## 5. 全国の市内と、地方をまたぐ経路（安全重視度 中、毎回新しい store）");
+  console.log("組 | 直線km | 手段 | status | 最短 km / 件 | 安全 km / 件 | 区画 | bytesRead(圧縮後) | ms");
+  const pairs = [["大阪", "なんば"], ["名古屋", "栄"], ["札幌", "すすきの"], ["博多", "天神"], ["大阪", "京都"], ["神戸三宮", "明石"], ["名古屋", "岐阜"], ["博多", "佐賀"], ["仙台", "仙台"]];
+  for (const [a, b] of pairs) for (const mode of ["foot", "bike", "car"]) {
+    const { r, s, ms } = await run(a, b, mode);
+    const f = (x) => (x ? `${(x.distanceM / 1000).toFixed(2)} / ${x.accidentCount}` : "-");
+    console.log(`${a}→${b} | ${km(a, b).toFixed(1)} | ${mode} | ${r.status}${r.reason ? " (" + r.reason + ")" : ""}${r.saferTooFar ? " (saferTooFar)" : ""} | ${f(r.shortest)} | ${f(r.safer)} | ${r.stats ? r.stats.meshes : "-"} | ${mb(s.bytesRead)} MB | ${ms}`);
+  }
+}
+if (only === "6") {
+  console.log("\n## 6. 全国: 1 次区画の境をまたぐ経路の A* と Dijkstra");
+  await crossCheck([["名古屋", "岐阜"], ["神戸三宮", "明石"], ["博多", "佐賀"]]);
 }

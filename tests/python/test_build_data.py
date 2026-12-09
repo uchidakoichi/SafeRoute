@@ -65,6 +65,15 @@ class CliTest(unittest.TestCase):
             tmp.cleanup()
         return code, out.getvalue(), err.getvalue()
 
+    def test_area_japan_only_with_places_only(self):
+        # 全国を 1 つの範囲で作るとメモリが足りないので、--area japan は places.json だけ
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.run_main(["--pbf", "x.pbf", "--area", "japan", "--out", d],
+                                         AREAS={"test": BOX, "japan": BOX})
+        self.assertEqual(code, 2)
+        self.assertIn("--places-only", err)
+        self.assertEqual(os.listdir(d) if os.path.exists(d) else [], [])
+
     def test_writes_index_meshes_and_places(self):
         with tempfile.TemporaryDirectory() as d:
             code, out, _ = self.run_main(["--pbf", "x.pbf", "--area", "test", "--out", d])

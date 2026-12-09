@@ -376,6 +376,9 @@ def main(argv=None):
     if args.area is not None and args.area not in AREAS:
         _err("範囲 %r はありません（%s）" % (args.area, "・".join(sorted(AREAS))))
         return 2
+    if args.area == "japan" and not args.places_only:
+        _err("--area japan は --places-only と一緒に使います（全国の区画は --all-in-pbf で作る）")
+        return 2
     region_list = []
     if args.regions:
         region_list = [c.strip() for c in args.regions.split(",") if c.strip()]

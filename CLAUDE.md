@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-安全ナビ: 全国（離島を除く）向けの静的 Web アプリ。最短ルートと、過去の人身事故を避けるルートを並べて出す。データは約 10 km 四方の区画（標準地域メッシュの 2 次区画）に分けて必要な分だけ読む。いまは神奈川県で試している段階（設計は `docs/superpowers/specs/2026-12-08-anzennavi-national-design.md`）。
+安全ナビ: 全国（離島を除く）向けの静的 Web アプリ。最短ルートと、過去の人身事故を避けるルートを並べて出す。データは約 10 km 四方の区画（標準地域メッシュの 2 次区画）に分けて必要な分だけ読む。全国のデータは `docs/試し_全国.md` の手順で作った（設計は `docs/superpowers/specs/2026-12-08-anzennavi-national-design.md`）。
 
 ## コマンド
 
@@ -19,7 +19,7 @@ uv run python -m unittest discover -s tests/python   # Python のテスト（pyp
 python3 -m unittest discover -s tests/python     # osmium なしで動かす（PBF のテストは飛ばす）
 node --test tests/js/router.test.mjs             # JS を 1 ファイルだけ
 python3 -m unittest tests.python.test_osm        # Python を 1 モジュールだけ
-python3 tools/devserver.py                       # 手元で動かす（public/ を /、<作業の場所>/data/ を /data/ で配る。ポート 8765）
+python3 tools/devserver.py [--data DIR]          # 手元で動かす（public/ を /、<作業の場所>/data/（または DIR）を /data/ で配る。ポート 8765）
 npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.pages.dev）へ出す（wrangler.jsonc。ユーザーのログインが要る）
 ```
 
