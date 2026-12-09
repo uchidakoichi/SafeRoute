@@ -36,6 +36,38 @@ export function visibleMeshCodes(bounds, max) {
   return codes;
 }
 
+// 狭い画面の指の操作では、1 本の指はページのスクロールに使い、地図は 2 本の指で動かす
+// （地図が画面の大半を占め、1 本の指で地図が動くとページを上下に戻せなくなるため）。
+// 地図を 1 本の指でなぞったら、その旨を地図の上に少しの間出す
+export const NARROW_TOUCH = "(max-width: 899px) and (pointer: coarse)";
+
+function twoFingerOnNarrowTouch(map, el) {
+  const mq = globalThis.matchMedia ? globalThis.matchMedia(NARROW_TOUCH) : null;
+  if (!mq) return;
+  const apply = () => { if (mq.matches) map.dragging.disable(); else map.dragging.enable(); };
+  apply();
+  if (mq.addEventListener) mq.addEventListener("change", apply);
+  const hint = document.createElement("p");
+  hint.className = "two-finger-hint";
+  hint.setAttribute("aria-hidden", "true");
+  hint.textContent = S.twoFingerHint;
+  hint.hidden = true;
+  el.append(hint);
+  let timer = 0;
+  let start = null;
+  el.addEventListener("touchstart", (e) => {
+    start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (!mq.matches || !start || e.touches.length !== 1) { hint.hidden = true; return; }
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - start.x) + Math.abs(t.clientY - start.y) < 12) return; // タップは除く
+    hint.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { hint.hidden = true; }, 1800);
+  }, { passive: true });
+}
+
 export function createMap(el, { onClick, onMove, view } = {}) {
   const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([view.lat, view.lon], view.zoom);
   map.attributionControl.setPrefix(S.attrLeaflet);
@@ -56,6 +88,7 @@ export function createMap(el, { onClick, onMove, view } = {}) {
   let accidentsInteractive = true;
 
   map.on("click", (e) => onClick && onClick(e.latlng));
+  twoFingerOnNarrowTouch(map, el);
   map.on("moveend", () => onMove && onMove());
   accidentLayer.on("click", (e) => {
     const a = e.layer._accident;

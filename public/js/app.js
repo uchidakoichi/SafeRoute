@@ -369,13 +369,31 @@ function fillRow(row, route) {
 }
 
 let searchSeq = 0;
+let busyTimer = 0;
+
+// 探している間: 状態の文に回る印と経過秒、結果の表は薄くして「探しています」を重ねる
+function setBusy(on) {
+  clearInterval(busyTimer);
+  document.body.classList.toggle("busy", on);
+  $("#status").classList.toggle("busy", on);
+  $("#map-status").classList.toggle("busy", on);
+  $("#result").setAttribute("aria-busy", on ? "true" : "false");
+  if (!on) return;
+  $("#result .table-wrap").dataset.busy = S.findingOverlay;
+  const t0 = Date.now();
+  setStatus(S.finding);
+  busyTimer = setInterval(() => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    if (s >= 2) setStatus(S.findingElapsed(s));
+  }, 1000);
+}
 
 async function runSearch() {
   const { from, to } = state.points;
   if (!state.ready) return;
-  if (!from || !to) { clearResult(); setStatus(S.needPoints); return; }
+  if (!from || !to) { searchSeq++; setBusy(false); clearResult(); setStatus(S.needPoints); return; }
   const seq = ++searchSeq;
-  setStatus(S.finding);
+  setBusy(true);
   $("#find").hidden = true;
   let r;
   try {
@@ -391,6 +409,7 @@ async function runSearch() {
     });
   } catch (err) {
     if (seq !== searchSeq) return;
+    setBusy(false);
     console.error("plan failed:", err);
     clearResult();
     setStatus("");
@@ -400,6 +419,7 @@ async function runSearch() {
     return;
   }
   if (seq !== searchSeq) return; // 後から出した探索がある
+  setBusy(false);
   showResult(r);
 }
 
