@@ -60,7 +60,6 @@ export const S = {
   // 結果の表に重ねる（前の結果が古いことを示す）
   findingOverlay: "ルートを探しています…",
   // 狭い画面の地図を 1 本の指でなぞったとき
-  twoFingerHint: "地図を動かすには、2本の指で操作してください",
   needPoints: "出発地と目的地を決めてください。",
 
   geoUnsupported: "このブラウザでは現在地を使えません。",

@@ -228,18 +228,6 @@ thead th { background: #f4f4f4; font-size: 0.85rem; }
 .pick-prompt { background: var(--accent); color: #fff; }
 .map-status { font-size: 0.85rem; padding: 0.25rem 0.6rem; background: #fff; color: var(--fg); border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .pick-prompt[hidden], .map-status[hidden] { display: none; }
-/* 狭い画面で地図を 1 本の指でなぞったときの案内（地図の中ほど） */
-.two-finger-hint {
-  position: absolute; z-index: 1000;
-  left: 50%; top: 50%; transform: translate(-50%, -50%);
-  margin: 0; padding: 0.6rem 0.9rem;
-  max-width: 80%;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.72); color: #fff;
-  font-weight: bold; text-align: center;
-  pointer-events: none;
-}
-.two-finger-hint[hidden] { display: none; }
 body.picking #map { cursor: crosshair; }
 
 .pt-marker span {
@@ -258,6 +246,16 @@ body.picking #map { cursor: crosshair; }
 .pt-to span { background: #b3261e; }
 .leaflet-container { font: inherit; font-size: 0.85rem; }
 .leaflet-control-attribution { font-size: 0.7rem; line-height: 1.3; max-width: 100%; white-space: normal; }
+
+/* 狭い画面: 地図を常に見せる。上から 見出し・注意書きの帯・地図、その下の入力と結果だけがスクロールする
+   （安全重視度のつまみを動かしながらルートの変わり方を見られるように。2026-12-10） */
+@media (max-width: 899px) {
+  .app { height: 100vh; height: 100dvh; min-height: 0; }
+  .sticky-top { position: static; }
+  .map-wrap { order: 1; flex: 0 0 auto; }
+  #map { height: 55vh; height: 55dvh; min-height: 200px; }
+  .panel { order: 2; flex: 1 1 0; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
+}
 
 /* 広い画面: 左に入力、右に地図 */
 @media (min-width: 900px) {
