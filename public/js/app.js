@@ -138,6 +138,9 @@ function fillText() {
   $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
     + `<li>${S.aboutNpaProcessed}</li><li>${S.aboutOsmLicense}</li>`;
   $("#about-help").textContent = S.aboutHelp;
+  $("#about-feedback-heading").textContent = S.feedbackHeading;
+  $("#about-feedback-x").textContent = S.feedbackX;
+  $("#about-feedback-gh").textContent = S.feedbackGitHub;
   $("#about-changelog-summary").textContent = S.aboutChangelog;
   $("#about-close").textContent = S.aboutClose;
   $("#map").setAttribute("aria-label", S.mapLabel);
