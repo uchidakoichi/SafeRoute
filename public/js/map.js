@@ -41,6 +41,8 @@ export function visibleMeshCodes(bounds, max) {
 export function createMap(el, { onClick, onMove, view, accidentPopup } = {}) {
   const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([view.lat, view.lon], view.zoom);
   map.attributionControl.setPrefix(S.attrLeaflet);
+  // 距離の目盛り（メートル法だけ）。下は狭い画面で出典の表示と重なるので右上
+  L.control.scale({ metric: true, imperial: false, position: "topright" }).addTo(map);
   L.tileLayer(GSI_STD, {
     minZoom: 5,
     maxZoom: 18,
