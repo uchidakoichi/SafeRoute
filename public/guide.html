@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>考え方と計算方法 — 安全ナビ</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="安全ナビ">
+<!-- 外部のフォント・スクリプトを読まない（このページを開いても外へ通信しない）。システムの書体だけを使う -->
+<style>
+  :root{
+    --paper:#f1f4f2; --surface:#ffffff; --surface-2:#e7ece9;
+    --ink:#16201b; --ink-2:#3a4a42; --muted:#5d6e66; --line:#c7d3cc; --line-2:#dce4df;
+    --accent:#1a56db; --safer:#137333; --shortest:#4a4a4a;
+    --fatal:#d50000; --injury:#ff9800;
+    --warn:#8a2b12; --warn-bg:#fbeae4; --ok:#1e6e4b;
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --paper:#0e1512; --surface:#17211c; --surface-2:#1f2b25;
+    --ink:#dfe9e3; --ink-2:#b4c4bb; --muted:#8a9c92; --line:#2d3c34; --line-2:#24312a;
+    --accent:#7aa7ff; --safer:#4fbf7a; --shortest:#b8b8b8;
+    --warn:#f0916d; --warn-bg:#2b1a15; --ok:#5fbf92;
+  }}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;
+    font-size:16px;line-height:1.85;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px 80px}
+  h1,h2,h3{text-wrap:balance;margin:0;line-height:1.45}
+  h1{font-size:clamp(26px,5vw,36px);font-weight:700}
+  h2{font-size:clamp(20px,3.4vw,25px);font-weight:700}
+  h3{font-size:17px;font-weight:700;margin-top:26px}
+  p{margin:10px 0 0}
+  a{color:var(--accent);text-underline-offset:3px}
+  a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+  .eyebrow{font-size:12px;letter-spacing:.14em;color:var(--muted);font-weight:700;margin:0}
+  header{padding:40px 0 20px}
+  .lede{color:var(--ink-2);font-size:17px}
+  nav.toc{margin-top:22px;padding:14px 18px;background:var(--surface);border:1px solid var(--line);border-radius:6px;font-size:14.5px}
+  nav.toc ol{margin:6px 0 0;padding-left:1.4em;columns:2;column-gap:28px}
+  @media (max-width:560px){nav.toc ol{columns:1}}
+  section{padding:34px 0;border-top:1px solid var(--line-2)}
+  .warnbox{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--warn);border-radius:6px;padding:18px 20px}
+  .warnbox ul{margin:10px 0 0;padding-left:1.2em}
+  .shout{margin-top:14px;padding:12px 14px;background:var(--warn-bg);color:var(--warn);border-radius:6px;font-weight:700}
+  .formula{margin:14px 0;padding:14px 16px;background:var(--surface-2);border-radius:6px;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14.5px;line-height:1.8;
+    overflow-x:auto;white-space:pre}
+  .defs{border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:12px;background:var(--surface)}
+  .defs div{display:grid;grid-template-columns:128px 1fr;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line-2);font-size:14.5px}
+  .defs div:last-child{border-bottom:0}
+  @media (max-width:520px){.defs div{grid-template-columns:1fr;gap:2px}}
+  .sym{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-weight:700}
+  .mean{color:var(--ink-2)}
+  .why{margin-top:12px;padding-left:14px;border-left:3px solid var(--line);font-size:14.5px;color:var(--ink-2)}
+  .callout{margin-top:14px;border-left:3px solid var(--accent);padding:2px 0 2px 14px;color:var(--ink-2)}
+  .note{font-size:14px;color:var(--muted)}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-top:12px}
+  table{border-collapse:collapse;width:100%;min-width:440px;font-size:14.5px}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top}
+  thead th{font-size:12.5px;color:var(--muted);background:var(--surface-2)}
+  tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+  td.n{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .legend{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface);margin-top:12px}
+  .legend .row{display:grid;grid-template-columns:84px 1fr;gap:16px;padding:14px 16px;border-bottom:1px solid var(--line-2)}
+  .legend .row:last-child{border-bottom:0}
+  .sw{height:22px;display:grid;align-items:center}
+  .sw i{display:block;width:100%}
+  .sw-safer{height:8px;border-radius:4px;background:var(--safer)}
+  .sw-short{height:4px;background:repeating-linear-gradient(90deg,var(--shortest) 0 10px,transparent 10px 18px)}
+  .sw-fatal{width:14px!important;height:14px;border-radius:50%;background:var(--fatal);border:1px solid #7a0010}
+  .sw-injury{width:10px!important;height:10px;border-radius:50%;background:var(--injury);border:1px solid #8a4b00}
+  .sw-pt{width:auto!important;justify-self:start;padding:0 6px;border-radius:5px;color:#fff;font-size:12px;font-weight:700;line-height:20px}
+  .legend .t{font-weight:700;margin:0}
+  .legend .d{margin-top:3px;font-size:14px;color:var(--ink-2)}
+  figure{margin:16px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px 16px 12px}
+  figure svg{display:block;width:100%;height:auto}
+  figcaption{margin-top:10px;font-size:13.5px;color:var(--muted);text-align:center}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px}
+  .panel{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:var(--surface)}
+  .panel.yes{border-top:4px solid var(--ok)} .panel.no{border-top:4px solid var(--warn)}
+  .panel h3{margin:0;font-size:15px}
+  .panel ul{margin:10px 0 0;padding-left:1.15em;font-size:14.5px;color:var(--ink-2)}
+  .panel li{margin-top:6px}
+  footer{padding-top:28px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+  .back{display:inline-block;margin-top:16px;font-weight:700}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">安全ナビ（事故の少ない道を探す）</p>
+  <h1>このアプリの考え方と計算方法</h1>
+  <p class="lede">
+    最短の道と、<b>過去に人身事故が起きた場所をなるべく通らない道</b>を並べて出すアプリです。
+    このページでは、<b>何を根拠にルートを選んでいるのか</b>、<b>どこまで信用できるのか</b>を、計算しているとおりに説明します。
+    操作のしかたは<a href="help.html">使い方</a>にあります。
+  </p>
+  <p><a class="back" href="./">← アプリに戻る</a></p>
+  <nav class="toc" aria-label="目次">
+    <b>目次</b>
+    <ol>
+      <li><a href="#first">先に読んでください</a></li>
+      <li><a href="#legend">地図の線と点の見方</a></li>
+      <li><a href="#idea">考え方 ― 起きた事実だけで決める</a></li>
+      <li><a href="#data">使っている事故データ</a></li>
+      <li><a href="#attach">事故を道に結び付ける</a></li>
+      <li><a href="#route">ルートの計算</a></li>
+      <li><a href="#safety">「安全重視度」のつまみ</a></li>
+      <li><a href="#detour">「遠回りの上限」</a></li>
+      <li><a href="#roads">移動のしかたと通れる道</a></li>
+      <li><a href="#count">事故の件数の数え方</a></li>
+      <li><a href="#notused">計算に入れていないもの</a></li>
+      <li><a href="#limits">できること・できないこと</a></li>
+      <li><a href="#privacy">情報の扱い</a></li>
+      <li><a href="#sources">出典</a></li>
+    </ol>
+  </nav>
+</header>
+
+<section id="first">
+  <div class="warnbox">
+    <h2>先に読んでください</h2>
+    <ul>
+      <li>出てくるのは「安全な道」ではなく、<b>過去の記録の上で、人身事故が少なかった道</b>です。</li>
+      <li>使っているのは<b>2019〜2025年の人身事故の記録だけ</b>です。いまの工事・通行止め・天気・暗さ・混み具合は入っていません。</li>
+      <li><b>事故の点が無い道でも、事故は起こりえます。</b>「記録が無い＝安全」ではありません。</li>
+      <li>信号・標識・交通規則と、その場の状況に従ってください。通るかどうかの最終判断は、ご自身で行ってください。</li>
+    </ul>
+    <p class="shout">移動中に画面を見ながら歩いたり、運転したりしないでください。</p>
+  </div>
+</section>
+
+<section id="legend">
+  <h2>地図の線と点の見方</h2>
+  <div class="legend">
+    <div class="row"><span class="sw"><i class="sw-safer"></i></span><div>
+      <p class="t">緑の太い線 ／ 事故を避けるルート</p>
+      <p class="d">選んだ種類の事故が起きた場所を、<a href="#safety">安全重視度</a>と<a href="#detour">遠回りの上限</a>の範囲で、なるべく通らないように選んだ道です。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-short"></i></span><div>
+      <p class="t">灰色の破線 ／ 最短ルート（比べるため）</p>
+      <p class="d">事故を一切考えずに、いちばん短い道（車はいちばん早く着く道）。緑の線との距離・時間の差が、事故を避けるための遠回りの「代金」です。2本が重なる所は、緑の上に破線が乗ります。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-fatal"></i></span><div>
+      <p class="t">赤い点 ／ 死亡事故の地点</p>
+      <p class="d">地図を拡大（ズーム14以上）すると、見えている範囲の分だけ出ます。押すと、年月・事故の種類・程度が出ます。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-injury"></i></span><div>
+      <p class="t">橙の点 ／ 負傷事故の地点</p>
+      <p class="d">死亡事故より小さく描きます。本票（下の<a href="#data">事故データ</a>）では、重傷と軽傷は分けられていません。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-pt" style="background:#1a56db">出発</i></span><div>
+      <p class="t">出発・目的 ／ 選んだ地点</p>
+      <p class="d">選んだ地点から、いちばん近い通れる道（300m以内）に寄せてから計算します。</p></div></div>
+  </div>
+  <p class="note">事故の点は、選んだ種類にかかわらず、すべての人身事故を出します。ルートの計算と件数は、選んだ種類の事故だけで行います。</p>
+</section>
+
+<section id="idea">
+  <h2>考え方 ― 起きた事実だけで決める</h2>
+  <p>
+    道の危なさを決めるのは、<b>そこで実際に起きた人身事故の場所・種類・程度だけ</b>です。
+    「幹線道路は危ない」「狭い道は危ない」といった道の種類による決めつけや、交通量による補正は入れていません。
+  </p>
+  <p class="why">
+    道の種類や交通量で重みを足すと、記録には無い「たぶん危ない」を混ぜることになり、
+    <b>なぜその道を避けたのかを、起きた事故で説明できなくなる</b>ためです。
+    その代わり、事故が記録されていない道は、実際の危なさにかかわらず「事故の無い道」として扱われます（<a href="#limits">できないこと</a>）。
+  </p>
+</section>
+
+<section id="data">
+  <h2>使っている事故データ</h2>
+  <div class="defs">
+    <div><span class="sym">出所</span><span class="mean">警察庁「交通事故統計情報のオープンデータ」の<b>本票</b>（事故1件ごとの記録）</span></div>
+    <div><span class="sym">期間</span><span class="mean"><b>2019〜2025年</b>の7年分。全国で 2,182,298件</span></div>
+    <div><span class="sym">対象</span><span class="mean"><b>人身事故だけ</b>です。物損事故は入っていません</span></div>
+    <div><span class="sym">位置</span><span class="mean">本票に書かれた発生地点の緯度・経度（度分秒）をそのまま使います。位置の誤差の大きさは、データには書かれていません</span></div>
+    <div><span class="sym">程度</span><span class="mean">本票の区分は<b>死亡と負傷の2つだけ</b>です。重傷と軽傷は区別できません</span></div>
+  </div>
+  <h3>事故の種類の分け方</h3>
+  <p>本票の「当事者種別」（当事者Aと当事者Bの2人分）から、次の3つに分けます。<b>1件が2つ以上に入ることがあります</b>（例: 自転車と車の事故は、自転車にも車・バイクにも入ります）。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>種類</th><th>当てはまる当事者（AかBのどちらか）</th></tr></thead>
+    <tbody>
+      <tr><th>歩行者が関わる事故</th><td>歩行者</td></tr>
+      <tr><th>自転車が関わる事故</th><td>自転車</td></tr>
+      <tr><th>車・バイクが関わる事故</th><td>乗用車・貨物車・二輪車・特殊車など</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">はじめの選び方は、歩きは「歩行者」、自転車は「自転車」、車は3つすべてです。画面の「避ける事故の種類」で変えられます。</p>
+</section>
+
+<section id="attach">
+  <h2>事故を道に結び付ける</h2>
+  <p>
+    事故の記録は「点」なので、道路データ（OpenStreetMap）の道に結び付けてから使います。
+    事故の地点から<b>半径 20m の中にある道の区間すべて</b>に、その事故を結び付けます。
+  </p>
+  <figure>
+    <svg viewBox="0 0 640 230" role="img" aria-label="事故の地点を中心とした半径20メートルの円にかかる、交差点に集まる3本の道すべてに事故を結び付ける図">
+      <path d="M20 120 L620 120" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+      <path d="M330 120 L330 215" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+      <path d="M520 15 L520 120" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".2"/>
+      <path d="M250 120 L410 120 M330 120 L330 180" stroke="var(--fatal)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="318" cy="128" r="62" fill="none" stroke="var(--fatal)" stroke-width="1.5" stroke-dasharray="6 5"/>
+      <circle cx="318" cy="128" r="7" fill="var(--fatal)"/>
+      <text x="20" y="40" fill="var(--ink)" font-size="15" font-weight="700">半径 20m の円にかかる道（赤）すべてに結び付ける</text>
+      <text x="20" y="64" fill="var(--ink-2)" font-size="13.5">交差点の事故は、そこに集まるどの道を通っても数える</text>
+      <text x="420" y="205" fill="var(--ink-2)" font-size="13.5">円の外の道（灰）には結び付けない</text>
+    </svg>
+    <figcaption>点は事故の地点、破線の円が半径 20m。歩道か車道かなど、手段による区別はしません。</figcaption>
+  </figure>
+  <p class="why">
+    <b>なぜ 20m なのか。</b>記録の位置の誤差と、道の幅を見込んだ目安です（<b>公式の根拠はなく、設計者が決めた値</b>です）。
+    <b>なぜ1本に決めないのか。</b>交差点の事故がどの道の上で起きたかは、点からは決められないためです。
+  </p>
+  <p class="note">半径の中に道が無い事故は結び付きません。全国で 37,661件（全体の 1.7%）でした。これらは計算にも件数にも入りません。</p>
+</section>
+
+<section id="route">
+  <h2>ルートの計算</h2>
+  <p>ルートは、道の区間ごとの「費用」の合計が最も小さくなる道すじを、<b>お使いの端末の中で</b>計算しています（サーバーには送りません）。車は一方通行と右左折禁止を、自転車は一方通行を守ります（<a href="#roads">通れる道</a>）。</p>
+  <div class="formula">費用(e) = 長さ(e) ＋ s × u × w(e)
+u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
+  <div class="defs">
+    <div><span class="sym">長さ(e)</span><span class="mean">区間の長さ［m］。<b>車は通過時間</b>［秒］（制限速度。無ければ道の種類ごとの目安の速さ）</span></div>
+    <div><span class="sym">w(e)</span><span class="mean">その区間に結び付いた、選んだ種類の事故の重みの合計。<b>死亡事故は 3、負傷事故は 1</b></span></div>
+    <div><span class="sym">s</span><span class="mean">「安全重視度」のつまみの値（<a href="#safety">下の表</a>）</span></div>
+    <div><span class="sym">u</span><span class="mean">最短ルートで測った「事故の重み 1 あたりの長さ」。先に最短ルートを求めてから決めます</span></div>
+  </div>
+  <p class="why">
+    <b>罰を掛け算ではなく足し算にしています。</b>事故の重みに応じた長さを足すので、<b>事故の少ない道を、大きな遠回りをしてまでは避けません</b>。<br>
+    <b>u で割りそろえる理由。</b>都市部と郊外、歩きと車では、道の事故の多さがまるで違います。
+    最短ルートの事故の多さを物差しにすると、場所や手段が違っても、<b>つまみの同じ位置でおおよそ同じ強さ</b>になります。<br>
+    <b>死亡を 3 とする理由。</b>本票は死亡と負傷の2区分しかないので、死亡を重く数えることだけをしています。3 という値は<b>設計者が決めたもの</b>です。
+  </p>
+  <div class="defs">
+    <div><span class="sym">速さ</span><span class="mean">時間の目安に使います。歩き 4.8km/h（不動産の表示の「80m＝1分」）、自転車 15km/h。車は制限速度か、道の種類ごとの目安</span></div>
+    <div><span class="sym">長い経路</span><span class="mean">直線 40km までは常に計算します。それより長い経路は、読み込む道路データの量が一定以下のとき（最大 112km）だけ計算します。端末の負担を抑えるためです</span></div>
+    <div><span class="sym">読み込み</span><span class="mean">全国の道路と事故は、約10km四方の区画に分けてあり、計算に必要な区画だけを読みます</span></div>
+  </div>
+</section>
+
+<section id="safety">
+  <h2>「安全重視度」のつまみ</h2>
+  <p>つまみは10段です。段の値 s は、「<b>最短ルートの事故をすべて避けられるなら、最短の何倍の長さ分まで遠回りしてよいか</b>」の目安です。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>段</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5（はじめ）</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr></thead>
+    <tbody><tr><th>s</th><td class="n">0.05</td><td class="n">0.1</td><td class="n">0.2</td><td class="n">0.35</td><td class="n">0.5</td><td class="n">0.75</td><td class="n">1</td><td class="n">1.5</td><td class="n">2.5</td><td class="n">4</td></tr></tbody>
+  </table></div>
+  <p class="why">
+    例えば s = 0.5 なら、最短ルートの事故をすべて避けられる道が、最短の 0.5 倍の長さ分の遠回り（＝1.5倍の長さ）までなら、その道を選ぶ、という強さです。
+    実際の道では、一部の事故だけを避ける道との釣り合いで決まるので、ぴったりこの倍率になるわけではありません。
+    段の値は<b>設計者が決めたもの</b>です。歩き・自転車・車の12通りの組み合わせで、段を上げると距離が増え事故が減ることを確かめています。
+  </p>
+  <p class="callout">つまみを動かすと、その場で探し直します。結果の表を見比べながら、距離と事故の数のちょうどよいところを探してください。</p>
+</section>
+
+<section id="detour">
+  <h2>「遠回りの上限」</h2>
+  <p>事故を避けるルートの長さ（車は時間）を、<b>最短の何倍まで許すか</b>です。1.1倍・1.2倍・1.3倍・1.5倍（はじめ）・2倍・3倍から選べます。</p>
+  <div class="formula">事故を避けるルートの長さ ≦ 最短ルートの長さ × 上限</div>
+  <p>
+    選んだ安全重視度で上限を超えたときは、<b>つまみを1段ずつ下げたのと同じ強さ</b>で探し直します。
+    いちばん下の段でも超えるときは、その値をさらに半分ずつにします（6回まで）。
+    弱めた結果が最短と同じ道になったときは、「上限の中では事故を避けられない」と出し、最短と同じルートを示します。
+  </p>
+  <p class="note">上限の倍率は<b>設計者が決めた選択肢</b>です。上限を大きくしても、それより遠回りする必要が無ければ、同じルートになります。</p>
+</section>
+
+<section id="roads">
+  <h2>移動のしかたと通れる道</h2>
+  <p>道路データ（OpenStreetMap）の書き込みから、手段ごとに通れる道を決めています。</p>
+  <div class="defs">
+    <div><span class="sym">歩き</span><span class="mean">高速道路・自動車専用道路と、立ち入りできない道を除く道。一方通行は気にしません</span></div>
+    <div><span class="sym">自転車</span><span class="mean">高速道路・自動車専用道路・階段を除く道。歩道・遊歩道は、自転車が通れると書かれている所だけ。一方通行を守ります（一方通行でも「自転車を除く」と書かれた所は両向き）</span></div>
+    <div><span class="sym">車</span><span class="mean">車の通れる種類の道。一方通行と右左折禁止を守ります</span></div>
+  </div>
+  <p class="note">地図データの書き込みが実際と違う所では、通れない道を通ったり、通れる道を使わなかったりすることがあります。</p>
+</section>
+
+<section id="count">
+  <h2>事故の件数の数え方</h2>
+  <p>
+    結果の表の「近くの事故」は、<b>ルートが通る区間に結び付いた事故</b>（＝ルートの道から約20m以内で起きた事故）のうち、選んだ種類のものの件数です。
+    同じ事故が2つの区間に結び付いていても、<b>1件として数えます</b>。かっこの中は、そのうちの死亡事故の件数です。
+  </p>
+  <p class="why">
+    件数は「その道が危ない度合い」ではなく、<b>7年間にその道の近くで起きた記録の数</b>です。
+    長い道ほど、また人や車の多い道ほど、件数は増えやすくなります。
+  </p>
+</section>
+
+<section id="notused">
+  <h2>計算に入れていないもの</h2>
+  <div class="defs">
+    <div><span class="sym">交通量・人の多さ</span><span class="mean">入れていません。件数を交通量で割れば「通るたびの危なさ」に近づきますが、全国で道ごとにそろった交通量のデータが無いためです</span></div>
+    <div><span class="sym">道の種類・幅・歩道の有無</span><span class="mean">入れていません。事故の記録だけで決めるためです（<a href="#idea">考え方</a>）</span></div>
+    <div><span class="sym">時間帯・天気・季節</span><span class="mean">入れていません。夜や雨の日だけ危ない道も、ふだんと同じに扱います</span></div>
+    <div><span class="sym">物損事故・ヒヤリハット</span><span class="mean">入っていません。本票は人身事故の記録です</span></div>
+    <div><span class="sym">2019年より前・2026年以降</span><span class="mean">入っていません。その後に信号が付いた、道が直されたといった変化も反映していません</span></div>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>できること・できないこと</h2>
+  <div class="duo">
+    <div class="panel yes"><h3>できること</h3><ul>
+      <li>全国の7年分の人身事故の記録から、事故の起きた場所をなるべく通らない道を出す</li>
+      <li>最短の道と並べて、<b>遠回りの代金と避けられた事故の数を数字で見せる</b></li>
+      <li>歩行者・自転車・車の事故を分けて避ける</li>
+      <li>つまみと上限で、距離と事故の釣り合いを自分で選ぶ</li>
+      <li>計算も検索も、端末の中で行う</li>
+    </ul></div>
+    <div class="panel no"><h3>できないこと</h3><ul>
+      <li><b>事故の記録が無い道の危なさは分かりません</b>（新しい道、人通りの少ない道など）</li>
+      <li>交通量で割った「通るたびの危なさ」は分かりません</li>
+      <li>いまの工事・通行止め・天気・混み具合は反映していません</li>
+      <li>重傷と軽傷を区別できません</li>
+      <li>記録の位置の誤差や、地図データの誤りは直せません</li>
+    </ul></div>
+  </div>
+  <p class="note">「事故を避けるルート＝必ず安全」でも、「最短ルート＝危険」でもありません。</p>
+</section>
+
+<section id="privacy">
+  <h2>情報の扱い</h2>
+  <ul class="note">
+    <li>現在地も、選んだ地点の座標も、検索語も送りません。計算と検索は端末の中で行います。</li>
+    <li>道路と事故のデータは区画ごとに読み込むので、<b>どの区画を読んだか（おおよその場所）は、データの配信元（Cloudflare）に届きます</b>。住所を番まで探したときは、どの市区町村のファイルを読んだかが届きます。</li>
+    <li>地図の画像は国土地理院から読み込むので、表示している範囲の取得は国土地理院に届きます。</li>
+    <li>このページを開いても、外部へ情報は送りません。</li>
+  </ul>
+</section>
+
+<section id="sources">
+  <h2>出典</h2>
+  <ul class="note">
+    <li>事故データ: 出典：警察庁ウェブサイト（<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener">交通事故統計情報のオープンデータ</a>）を加工して作成（公共データ利用規約 第1.0版）</li>
+    <li>道路網・駅・バス停・施設・地名: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors（ODbL）</li>
+    <li>住所: 「位置参照情報ダウンロードサービス」（国土交通省）（<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">https://nlftp.mlit.go.jp/isj/</a>）を加工して作成（令和7年版）</li>
+    <li>地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a></li>
+  </ul>
+  <p class="note">半径 20m・死亡事故の重み 3・安全重視度の段・遠回りの上限・速さなど、公式の根拠が無く設計者が決めた値の一覧と理由は、<a href="https://github.com/uchidakoichi/SafeRoute#自主基準" target="_blank" rel="noopener">ソースコードの説明（README の「自主基準」）</a>にあります。</p>
+</section>
+
+<footer>
+  <p>本アプリは個人が作成したもので、警察庁・国土交通省・国土地理院が作成・提供する公式のアプリではありません。掲載の数値は、公開データをもとに独自に算出したものです。</p>
+  <p><a class="back" href="./">← アプリに戻る</a></p>
+</footer>
+
+</div>
+</body>
+</html>
