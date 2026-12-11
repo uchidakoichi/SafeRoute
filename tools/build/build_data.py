@@ -18,7 +18,7 @@
 
 入力の PBF は、使うものだけに絞った <名前>-filtered.osm.pbf を隣に作って読む（入力より新しければ使い回す）。
 
-出力（形式は docs/data-format-v2.md）:
+出力（形式は docs/data-format-v3.md）:
   index.json                     版・出典・区画コードとファイルの大きさ（圧縮後）の一覧
   <dataVersion>/m/<code>.bin.gz  区画ごとの節点・辺・形状・右左折禁止・事故（バイナリを gzip したもの）
   places.json.gz                 地名・駅・バス停・施設（formatVersion 1 の JSON を gzip したもの）
