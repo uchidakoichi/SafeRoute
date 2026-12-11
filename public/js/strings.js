@@ -89,7 +89,7 @@ export const S = {
     `最短 ${S.km(a.distanceM)}・事故${a.accidentCount}件／避ける ${S.km(b.distanceM)}・事故${b.accidentCount}件（表は上）`,
   mapSummarySame: (a) => `最短と同じ: ${S.km(a.distanceM)}・事故${a.accidentCount}件（表は上）`,
 
-  resultCaption: "ルートの比べ",
+  resultCaption: "ルートの比較",
   colRoute: "ルート",
   colDistance: "距離",
   colTime: "目安時間",
