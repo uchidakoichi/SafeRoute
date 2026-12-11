@@ -532,7 +532,9 @@ async function updateAccidents() {
     state.accVersion = res.dataVersion;
     // 地図の点は時間帯・天候で絞る（種類では絞らない。どの種類の事故も見られるように）
     const cond = state.settings.conditions;
-    view.setAccidents(res.accidents.filter((a) => condMatches(a[6], cond)), res.dataVersion);
+    // 死亡・負傷は「事故の地点を表示する」の下のチェックで選ぶ（a[4]: 1 死亡、2 負傷）
+    const sevOn = { 1: $("#acc-fatal").checked, 2: $("#acc-injury").checked };
+    view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && condMatches(a[6], cond)), res.dataVersion);
     view.showAccidentLayer(true);
     hint.hidden = true;
   } catch (err) {
@@ -653,6 +655,7 @@ async function start() {
     $("#acc-legend").hidden = !e.target.checked;
     updateAccidents();
   });
+  for (const id of ["#acc-fatal", "#acc-injury"]) $(id).addEventListener("change", updateAccidents);
   $("#acc-toggle").disabled = true;
   setStatus(S.loadingData);
   try {
