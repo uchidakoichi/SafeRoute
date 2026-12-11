@@ -2,6 +2,7 @@
 import { S } from "./strings.js";
 import { ACCIDENT_MIN_ZOOM } from "./config.js";
 import { meshCode, meshBbox } from "./mesh.js";
+import { enableTapZoom } from "./tapzoom.js";
 
 const L = globalThis.L;
 const GSI_STD = "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png";
@@ -57,7 +58,8 @@ export function createMap(el, { onClick, onMove, view, accidentPopup } = {}) {
   let accidentsInteractive = true;
 
   map.on("click", (e) => onClick && onClick(e.latlng));
-  map.on("moveend", () => onMove && onMove());
+  const tapZoom = enableTapZoom(map, el);
+  map.on("moveend", () => { if (onMove && !tapZoom.active()) onMove(); });
   accidentLayer.on("click", (e) => {
     const a = e.layer._accident;
     if (!a) return;
