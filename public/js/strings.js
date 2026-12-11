@@ -172,7 +172,7 @@ export const S = {
   guideLink: "考え方と計算方法",
   aboutHelp: "使い方・よくある質問（ヘルプ）",
   feedbackHeading: "ご意見・不具合の報告",
-  feedbackX: "X（旧Twitter）のダイレクトメッセージ: @uchidakoich",
+  feedbackX: "X（旧Twitter）のダイレクトメッセージ: @uchidakoichi",
   feedbackGitHub: "GitHub の Issues（uchidakoichi/SafeRoute）",
   aboutChangelog: "更新履歴",
   changelogFailed: "更新履歴を読み込めませんでした。",
