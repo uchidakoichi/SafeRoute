@@ -42,14 +42,17 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 - `--area` も同じ工程を 1 つの地域（`stage/area-<名前>/`）として通ります。`places.json` を作るのは `--area` のときだけです。
 
 - 作業の場所: 元データ・絞った PBF・出力は、リポジトリの外の **作業の場所**（既定 `/Volumes/4TB/SafeRoute/`。環境変数 `SAFEROUTE_WORK` で変える）に置きます。作業の場所が無い（外付けの SSD がつながっていないなど）ときは、作る工程・`tools/devserver.py`・`tools/fetch_osm.sh`・`tools/deploy-data.sh` は分かる文を出して止まります。
-- 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年。`<作業の場所>/raw/npa/` に無ければ取得）と、Geofabrik の PBF（`https://download.geofabrik.de/asia/japan/kanto/kanto-latest.osm.pbf` など。`tools/fetch_osm.sh` で `<作業の場所>/raw/osm/` に取る）。
+- 元データ: 警察庁の本票 CSV（`https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{年}/honhyo_{年}.csv`、2019〜2025年。`<作業の場所>/raw/npa/` に無ければ取得）、事故の詳しい内容に使う補充票・高速票（同じ場所の `hojuhyo_{年}.csv`・`kosokuhyo_{年}.csv`）とコード表（`codebook_{年}.xlsx`、2022〜2025年。`<作業の場所>/raw/npa/doc/`）、Geofabrik の PBF（`https://download.geofabrik.de/asia/japan/kanto/kanto-latest.osm.pbf` など。`tools/fetch_osm.sh` で `<作業の場所>/raw/osm/` に取る）。
 - 入力の PBF は、使うもの（highway の way・右左折禁止・地名・行政区域と、それらが使う way と node）だけを残した `<名前>-filtered.osm.pbf` を同じ場所に作ってから読みます（メモリを減らすため）。入力より新しければ使い回します。
-- 出力（`formatVersion` 2、既定 `<作業の場所>/data/`。リポジトリの外なので、アプリを出すときに一緒に送られません）。**形式の正は [docs/data-format-v2.md](docs/data-format-v2.md)**:
+- 出力（`formatVersion` 3、既定 `<作業の場所>/data/`。リポジトリの外なので、アプリを出すときに一緒に送られません）。**形式の正は [docs/data-format-v3.md](docs/data-format-v3.md)**:
   - `index.json` … 版（`dataVersion`）・出典・区画コードとファイルの大きさ（圧縮後）の一覧など。
   - `<dataVersion>/m/<区画コード>.bin.gz` … 区画（標準地域メッシュの 2 次区画）ごとの節点・辺・形状・右左折禁止・事故の表（リトルエンディアンのバイナリを gzip したもの）。
   - 辺の番号 = way ID × 4096 ＋ 区切りの最初の節点の、way の中での位置。読む範囲によらず同じ番号になります。
   - 辺は両端の節点の「家」の区画（ファイルに書く µ度の座標が入る区画）の両方に入ります。右左折禁止はつなぎ目の節点の家の区画に入ります。事故の表には、地点がその区画に入る事故と、その区画の辺が結び付く事故が入ります。
   - 事故の番号 = 本票の年 × 10,000,000 ＋ その年の本票のデータ行の番号（1 から）。全国で一意です。
+  - 事故の表には、絞り込みに使う時間帯・天候の印と時刻も入ります（1.4.0 から）。
+  - `<dataVersion>/d/<区画コード>.json.gz` … 地点がその区画にある事故の、本票・補充票・高速票のすべての列（コードのまま）。事故の点をタップしたときだけ読みます（`tools/build/details.py`）。
+  - `<dataVersion>/codes.json` … コードを言葉に直す表（警察庁のコード表から作る）。
   - `places.json` … 地名（`formatVersion` 1、下の節）。
 - 次のときは、何も書かずに終了コード 1 で止まります: 1 ファイルが 25 MiB 以上（区画は圧縮後の大きさ）・ファイル数が 20,000 を超える（[Cloudflare Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）、結び付かない事故が出す区画の事故の 1 割を超える、区切りの最初の節点の way の中での位置が 4096 以上（辺の番号が足りない。OSM の way は節点 2,000 個まで）。作業の場所が無いときは終了コード 2 で止まります。
 - 試し（神奈川県、`--area`）の注意: PBF は作る範囲を四方に広げて読みます（自主基準の表）。道に寄せる先の連結成分は、出す区画に入る辺だけで数えます。範囲の境で、使う way の一部が読んだ範囲の外にある右左折禁止は落ち、その件数を表示します。結び付かない事故は都道府県コードごとにも表示します。
@@ -108,6 +111,8 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 | 区画ファイルの大きさの目安 | 圧縮後 8 MB 以下（止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（48 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |
 | 道に寄せる先にする連結成分の大きさ | 節点 5,000 以上（手段ごと。歩きは向きを無視した連結成分、自転車・車は一方通行を守った強連結成分で数える）。目的地は出発地と同じ成分にだけ寄せる | 全国では本州・北海道・九州・四国・沖縄本島などが別の成分になるため、「いちばん大きな成分だけ」をやめ、小さな島（駐車場の中の道など）だけを外す目安 | `tools/build/config.py` `SNAP_MIN_COMPONENT` |
 | 事故を辺に結び付ける半径 r | 20 m | 事故の位置の誤差と道の幅を見込んだ目安。1 件の事故は、半径内にある**すべての**辺に結び付ける（手段の区別なし。交差点の事故は、そこに集まるどの道にも重さとして効く）。ルートの件数は同じ事故を 1 回だけ数える | `tools/build/config.py` `ATTACH_RADIUS_M` |
+| 時間帯の分け方 | 昼（本票の「昼夜」12 昼－昼）・明け方/夕方（11 昼－明・13 昼－暮・21 夜－暮・23 夜－明。日の出・日の入りの前後 1 時間）・夜（22 夜－夜）の 3 つ | 時刻を自分で区切らず、警察庁の「昼夜」の区分（コード表 2025）をそのまま使い、暗さの近いものを 3 つにまとめた。まとめ方は設計者の判断 | `tools/build/accidents.py` `_DAYNIGHT_BITS`・`public/js/config.js` `TIME_BITS` |
+| 時間帯・天候を絞ったときの「分からない」事故 | 絞った側（時間帯か天候）で値が分からない事故は数えない。すべて選んでいる側では数える | 絞ったときに、条件に合うと分からない事故まで避けないため | `public/js/filter.js` `condMatches` |
 | 事故の重み | 死亡事故 3、負傷事故 1 | 本票は死亡と負傷の 2 区分だけで、重傷は区別できない。死亡を重く数えるだけにした | `public/js/config.js` `SEVERITY_WEIGHT` |
 | 安全重視度 | スライダー 10 段: 0.05／0.1／0.2／0.35／0.5／0.75／1／1.5／2.5／4（既定は 5 段目の 0.5）。辺の費用 = 長さ（車は時間）＋ 段の値 × 最短ルートの長さ ÷ 最短ルートの事故の重みの合計 × 辺の事故の重み | 段の値は「最短ルートの事故をすべて避けられるなら、最短の何倍の長さ分まで遠回りしてよいか」の目安。罰を長さに足す形にして、事故の少ない道を大きな遠回りで避けないようにした。最短ルートの事故の多さで割るので、手段や場所が違っても同じ段で近い強さになる。歩き・自転車・車の 12 通り（渋谷→新宿・藤沢→湘南台・大阪→なんば・名古屋→岐阜）で、段を上げると距離が増え事故が減ることを確かめた（2026-12-09） | `public/js/config.js` `SAFETY_STEPS`・`DEFAULT_SAFETY` |
 | 遠回りの上限 | 使う人が選ぶ: 最短の 1.1／1.2／1.3／1.5／2／3 倍（既定 1.5 倍、1.3.0 から）。超えたら 1 つ下の段、さらに下の段…と弱め、いちばん下の段でも超えるときはその値を半分ずつにする。弱めて最短と同じ道になったら「避けられない」と出す | 避けるために遠回りしすぎないため。選べる幅は、少しだけ遠回りしたい人から、大きく遠回りしてでも避けたい人までを想定した。3 倍より大きいと読む区画が増え、探す時間と通信が増える | `public/js/config.js` `DETOUR_STEPS`・`MAX_DETOUR` |
@@ -131,7 +136,8 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 - このリポジトリのプログラム: MIT License（`LICENSE`）。下の外部のデータと部品は、それぞれの条件に従います（`public/vendor/leaflet/` は BSD-2-Clause）。
 - アイコン（`public/favicon.svg`・`favicon.ico`・`apple-touch-icon.png`）: このリポジトリで作成（MIT）。緑の地に、事故の点（赤）を避けて通る道。
 
-- 事故データ: 警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成。<https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html>。公共データ利用規約 第1.0版（PDL1.0）、<https://www.npa.go.jp/rules/index.html>。事故の地点を道に結び付け、件数にするなどの加工をしています。
+- 事故データ: 警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成。<https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html>。公共データ利用規約 第1.0版（PDL1.0）、<https://www.npa.go.jp/rules/index.html>。事故の地点を道に結び付け、件数にするなどの加工をしています。事故の詳しい内容は、本票・補充票・高速票の値を警察庁のコード表（2022〜2025年版の xlsx と 2021年版の PDF）で言葉に直して出しています。
+  - 対象は「人の死亡又は負傷を伴う事故」だけで、物損事故は入っていません（交通事故統計データの概要 <https://www.npa.go.jp/publications/statistics/koutsuu/opendata/koutsuujiko_opendata_overview.pdf>、日付の記載なし、2026-12-11 確認）。物損事故を 1 件ずつ公表している警察庁の資料は、確かめた範囲では見つかりませんでした。
 - 道路データと地名検索（駅・バス停・施設・地名）のデータ: © OpenStreetMap contributors、ODbL。<https://www.openstreetmap.org/copyright>
 - 住所検索のデータ: 「位置参照情報ダウンロードサービス」（国土交通省）（<https://nlftp.mlit.go.jp/isj/>）を加工して作成。令和7年版（街区レベル 24.0a・大字町丁目レベル 19.0b、データ基準日 令和7年7月1日、2026-05-29 提供開始。<https://nlftp.mlit.go.jp/isj_news.html>）。利用規約は「位置参照情報ダウンロードサービスコンテンツ利用規約」（令和2年4月1日制定、政府標準利用規約 第2.0版準拠、CC BY 4.0 と互換。<https://nlftp.mlit.go.jp/ksj/other/agreement_02.html>、2026-12-09 確認）。出典と加工したことを書けば、複製・公衆送信・加工ができ、商用利用もできます。2026-12-09 にユーザーの了承を得て規約に同意し、47 都道府県分を取得しました（`<作業の場所>/raw/isj/R7/`。取得元 `https://nlftp.mlit.go.jp/isj/dls/data/<版>/<都道府県コード>000-<版>.zip`）。
 - 地図: 地理院タイル。<https://maps.gsi.go.jp/development/ichiran.html>

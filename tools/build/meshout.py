@@ -1,6 +1,6 @@
-"""道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのバイナリ（formatVersion 2）に分けて書く。
+"""道路網と事故を区画（標準地域メッシュの 2 次区画）ごとのバイナリ（formatVersion 3）に分けて書く。
 
-形式の正は docs/data-format-v2.md。encode_mesh と decode_mesh はその文書と同じにすること。
+形式の正は docs/data-format-v3.md。encode_mesh と decode_mesh はその文書と同じにすること。
 置くファイルは encode_mesh の結果を gzip したもの（gzip_mesh、<code>.bin.gz）。読み戻しは read_mesh。
 
 決まり（設計 §6.1・§10）:
@@ -23,10 +23,10 @@ from .components import snap_components
 from .mesh import LAT2_SEC, LON2_SEC, mesh_code
 from .osm import CAR_BITS, Graph
 
-FORMAT_VERSION = 2
+FORMAT_VERSION = 3
 MAGIC = b"ANZM"
 
-# 見出しの数（docs/data-format-v2.md の「見出し」と同じ順）
+# 見出しの数（docs/data-format-v3.md の「見出し」と同じ順）
 _COUNTS = ("nNodes", "nEdges", "nGeomPoints", "nAcc", "nAccLinks", "nTurnBans", "accIndexBytes")
 # 区切り（section）の順と型。型は array の型コード。"acc" は accIndexBytes で H か I
 SECTIONS = (
@@ -34,7 +34,7 @@ SECTIONS = (
     ("edgeId", "d"), ("edgeFrom", "I"), ("edgeTo", "I"), ("edgeLen", "I"), ("edgeFlags", "B"),
     ("edgeCarKmh", "B"), ("edgeGeomCount", "H"), ("geom", "B"), ("edgeAccCount", "H"), ("edgeAcc", "acc"),
     ("accId", "d"), ("accLat", "i"), ("accLon", "i"), ("accYyyymm", "I"), ("accCatsSev", "B"),
-    ("turnBans", "d"),
+    ("accCond", "B"), ("accHour", "B"), ("turnBans", "d"),
 )
 _HEAD = struct.Struct("<4sII" + "I" * len(_COUNTS) + "I")
 ALIGN = 8
@@ -160,6 +160,8 @@ def iter_meshes(graph: Graph, accidents: List[dict], edge_acc: List[List[int]], 
                 "lon": [_micro(accidents[ai]["lon"]) for ai in ais],
                 "yyyymm": [accidents[ai]["yyyymm"] for ai in ais],
                 "catsSev": [accidents[ai]["cats"] | (accidents[ai]["severity"] << 4) for ai in ais],
+                "cond": [accidents[ai].get("cond", 0) for ai in ais],
+                "hour": [accidents[ai].get("hour", 255) for ai in ais],
             },
         }
 
@@ -196,7 +198,7 @@ def _u16(values, what):
 
 
 def encode_mesh(m: dict) -> bytes:
-    """区画の dict をバイナリにする（docs/data-format-v2.md）。"""
+    """区画の dict をバイナリにする（docs/data-format-v3.md）。"""
     nodes, edges, acc = m["nodes"], m["edges"], m["accidents"]
     geom = bytearray()
     n_geom = 0
@@ -225,6 +227,7 @@ def encode_mesh(m: dict) -> bytes:
         "edgeAcc": links,
         "accId": acc["id"], "accLat": acc["lat"], "accLon": acc["lon"], "accYyyymm": acc["yyyymm"],
         "accCatsSev": acc["catsSev"],
+        "accCond": acc.get("cond", [0] * len(acc["id"])), "accHour": acc.get("hour", [255] * len(acc["id"])),
         "turnBans": [x for pair in m["turnBans"] for x in pair],
     }
     blobs = []
@@ -311,7 +314,8 @@ def decode_mesh(buf: bytes) -> dict:
                   "geom": geom, "acc": accs},
         "turnBans": [(tb[i], tb[i + 1]) for i in range(0, len(tb), 2)],
         "accidents": {"id": [int(x) for x in sec["accId"]], "lat": sec["accLat"], "lon": sec["accLon"],
-                      "yyyymm": sec["accYyyymm"], "catsSev": sec["accCatsSev"]},
+                      "yyyymm": sec["accYyyymm"], "catsSev": sec["accCatsSev"],
+                      "cond": sec["accCond"], "hour": sec["accHour"]},
         "counts": counts,
     }
 

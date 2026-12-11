@@ -1,5 +1,7 @@
-// 移動手段・事故の種類・安全重視度・遠回りの上限をブラウザに覚える（localStorage）
-import { DEFAULT_CATEGORIES, SAFETY_STEPS, DEFAULT_SAFETY, DEFAULT_VIEW, DETOUR_STEPS, MAX_DETOUR } from "./config.js";
+// 移動手段・事故の種類・時間帯と天候・安全重視度・遠回りの上限をブラウザに覚える（localStorage）
+import { DEFAULT_CATEGORIES, SAFETY_STEPS, DEFAULT_SAFETY, DEFAULT_VIEW, DETOUR_STEPS, MAX_DETOUR, ALL_CONDITIONS }
+  from "./config.js";
+import { isConditions } from "./filter.js";
 
 export const SETTINGS_KEY = "saferoute.settings.v1";
 const DEFAULT_MODE = "foot";
@@ -23,6 +25,8 @@ export function normalizeSettings(raw) {
     categories: isMode(r.mode) && isCategories(r.categories) ? r.categories : DEFAULT_CATEGORIES[mode],
     safetyLevel: safetyOf(r.safetyLevel),
     maxDetour: DETOUR_STEPS.includes(r.maxDetour) ? r.maxDetour : MAX_DETOUR,
+    // 時間帯・天候は手段を変えても残す（1.3 までの設定には無いので、すべて選んだ状態）
+    conditions: isConditions(r.conditions) ? r.conditions : ALL_CONDITIONS,
   };
 }
 

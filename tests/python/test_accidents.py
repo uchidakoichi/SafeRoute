@@ -5,7 +5,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from build.accidents import dms_to_deg, classify, read_accidents, PEDESTRIAN, BIKE, VEHICLE  # noqa: E402
+from build.accidents import (dms_to_deg, classify, read_accidents, cond_bits, hour_value,  # noqa: E402
+                             PEDESTRIAN, BIKE, VEHICLE)
 
 BBOX = (35.28, 139.39, 35.45, 139.54)  # 藤沢市の範囲（藤沢版の値）
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -41,6 +42,27 @@ class TestAccidents(unittest.TestCase):
         self.assertEqual(rows[0]["cats"], BIKE | VEHICLE)
         self.assertAlmostEqual(rows[0]["lat"], 35.35, places=6)
         self.assertRegex(rows[0]["pref"], r"^\d{2}$")
+
+    def test_cond_bits(self):
+        # 昼夜: 12 → 昼 1、11・13・21・23 → 明け方・夕方 2、22 → 夜 4。天候 1〜5 → 8 << (コード - 1)
+        self.assertEqual(cond_bits("12", "1"), 1 | 8)
+        for dn in ("11", "13", "21", "23"):
+            self.assertEqual(cond_bits(dn, "3"), 2 | 32)
+        self.assertEqual(cond_bits("22", "5"), 4 | 128)
+        self.assertEqual(cond_bits("", ""), 0)
+        self.assertEqual(cond_bits("99", "9"), 0)
+
+    def test_hour_value(self):
+        self.assertEqual(hour_value("07"), 7)
+        self.assertEqual(hour_value("23"), 23)
+        self.assertEqual(hour_value("24"), 255)
+        self.assertEqual(hour_value(""), 255)
+
+    def test_read_cond_and_hour(self):
+        rows = read_accidents(FIXTURE_2025, BBOX)
+        # 見本の行は 昼夜 12・天候 1・11 時
+        self.assertEqual(rows[0]["cond"], 1 | 8)
+        self.assertEqual(rows[0]["hour"], 11)
 
     def test_read_2019_layout(self):
         rows = read_accidents(FIXTURE_2019, BBOX)

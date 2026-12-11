@@ -14,6 +14,12 @@ export const S = {
 
   categoriesLegend: "避ける事故の種類",
   categories: { 1: "歩行者が関わる事故", 2: "自転車が関わる事故", 4: "車・バイクが関わる事故" },
+  timeLegend: "事故が起きた時間帯",
+  weatherLegend: "事故が起きたときの天候",
+  // config.js の TIME_BITS・WEATHER_BITS と同じ番号
+  condNames: { 1: "昼", 2: "明け方・夕方", 4: "夜", 8: "晴", 16: "曇", 32: "雨", 64: "霧", 128: "雪" },
+  timeHelp: "「明け方・夕方」は日の出・日の入りの前後1時間です（警察庁の「昼夜」の区分）。",
+  condHelp: "選んだ時間帯・天候に起きた事故だけを、避けて、数えて、地図に出します。絞るほど数える事故が減り、ルートの差は出にくくなります。",
 
   safetyLegend: "安全重視度",
   safetyMin: "距離を優先",
@@ -80,6 +86,7 @@ export const S = {
   },
   tooFar: "遠すぎるため探せません。直線で約40 kmまでなら探せます。それより遠いときは、読むデータが多すぎて探せないことがあります（使い方を見てください）。",
   noCategories: "避ける事故の種類が選ばれていません。事故を避けるルートは最短と同じです。",
+  noConditions: "時間帯か天候が1つも選ばれていません。事故を避けるルートは最短と同じです（件数はすべての事故）。",
   safetyWeakened: (x) => `遠回りが最短の${x}倍を超えないよう、避け方を弱めました。`,
   detourCapped: (x) => `最短の${x}倍以内の遠回りでは事故を避けられないため、最短と同じルートです。上限を大きくすると避けられることがあります。`,
   saferTooFar: "事故を避けるルートは、読むデータが多すぎるため探せませんでした。最短と同じルートを出しています。",
@@ -98,7 +105,7 @@ export const S = {
   routeSafer: "事故を避ける",
   lineShortest: "灰色の破線",
   lineSafer: "緑の実線",
-  accidentsNote: "事故の件数は、ルートの道から約20m以内で起きた、選んだ種類の事故です（種類を選んでいないときはすべての種類）。",
+  accidentsNote: "事故の件数は、ルートの道から約20m以内で起きた、選んだ種類・時間帯・天候の事故です（どれかを1つも選んでいないときはすべての事故）。",
   accidentsCell: (n, f) => `${n}件（${f}件）`,
   km: (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`),
   minutes: (s) => {
@@ -117,6 +124,25 @@ export const S = {
   kindNames: { 1: "歩行者", 2: "自転車", 4: "車・バイク" },
   kinds: (names) => `関わった人: ${names.join("、")}`,
   kindsNone: "種類不明",
+  // 事故の点の吹き出し
+  hourOf: (h) => (h >= 0 && h < 24 ? `${h}時台` : ""),
+  condOf: (cond) => [1, 2, 4, 8, 16, 32, 64, 128].filter((b) => cond & b).map((b) => S.condNames[b]).join("・"),
+  popupType: (t) => `事故の種類: ${t}`,
+  popupMore: "詳しく見る",
+  // 事故の詳しい内容（警察庁の本票・補充票・高速票）
+  detailTitle: "事故の詳しい内容",
+  detailLoading: "読み込んでいます…",
+  detailFailed: "詳しい内容を読み込めませんでした。通信の状態を確かめて、もう一度押してください。",
+  detailMissing: "この事故の詳しい内容は見つかりませんでした。",
+  detailSummary: (d) => [d.type && `事故の種類: ${d.type}`, d.daynight && `昼夜: ${d.daynight}`, d.weather && `天候: ${d.weather}`]
+    .filter(Boolean).join("／"),
+  sectionMain: "事故（本票）",
+  sectionSupp: (i) => `ほかの関係者 ${i}人目（補充票）`,
+  sectionHwy: "高速道路（高速票）",
+  detailEmpty: "（空欄）",
+  detailNoCode: (v) => `${v}（コード表に無い値）`,
+  detailNote: "出典: 警察庁「交通事故統計情報のオープンデータ」の本票・補充票・高速票。コードは警察庁のコード表で言葉に直しています（2019〜2021年の記録も2022年以降のコード表で読み、その年にだけある項目は2021年のコード表によります）。コード表の無い項目（番号・日時・緯度経度など）は値のままです。",
+  detailClose: "閉じる",
 
   markerFrom: "出発",
   markerTo: "目的",

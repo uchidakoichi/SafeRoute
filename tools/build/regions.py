@@ -12,7 +12,7 @@
   border.bin  [id q, from q, to q, fromMesh I, toMesh I, len I, flags B, kmh B, nAcc I, accSum q]
               片方の端の家がほかの地域にある辺（境の辺）。端は node ID と家の区画で指す。len はデシメートル、
               accSum は結び付く事故の番号の和（2^63 で割った余り）。隣の地域の同じ番号の辺と突き合わせる
-  m/<code>.bin  区画ファイル（docs/data-format-v2.md。gzip していない、nodeComp は 0）
+  m/<code>.bin  区画ファイル（docs/data-format-v3.md。gzip していない、nodeComp は 0）
   meta.json   地域の名前・区画・数・時間・最大 RSS・読み方の値（最後に書く。これがあれば書き終えている）
 
 全国の節点の番号 = 地域を名前の順に並べ、その中は nodeId の順。どの地域の区画にも家が無い節点（作らない地域に
@@ -35,7 +35,7 @@ from .meshout import (
 
 STAGE_MAGIC = b"ANZS"
 # 途中のファイルの形の版（meta.json の stageFormat）。形を変えたら上げる。違う版の途中のファイルは使わない
-STAGE_FORMAT = 1
+STAGE_FORMAT = 2
 NODES_FILE, EDGES_FILE, BORDER_FILE, META_FILE, MESH_DIR = "nodes.bin", "edges.bin", "border.bin", "meta.json", "m"
 BORDER_FIELDS = ("id", "from", "to", "fromMesh", "toMesh", "len", "flags", "kmh", "nAcc", "accSum")
 BORDER_TYPES = ("q", "q", "q", "I", "I", "I", "B", "B", "I", "q")
@@ -365,8 +365,11 @@ class NodeIndex:
 
 
 def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes: int, max_files: int, dumps,
-           extra=None, log=print) -> dict:
+           extra=None, log=print, details=None) -> dict:
     """全地域の途中のファイルから、成分の番号を入れた区画ファイル・extra・index.json を out_dir に書く。
+
+    details を渡すと、区画を書いたあと details(版の置き場所（書きかけ）, 区画コードの一覧) を呼ぶ（事故の詳細と
+    codes.json を書く。書いたファイルの数を返す）。ファイルの数の上限は、詳細を区画と同じ数 ＋ 1 として先に確かめる。
 
     index は meshes と maxCarKmh 以外の中身（dataVersion を含む）。上限を超える・境の辺が食い違うときは
     index.json を書かずに LimitError・BorderMismatch。書いた index を返す。
@@ -381,6 +384,8 @@ def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes:
             raise ValueError("地域 %s と %s の読み方の値が違います（%s / %s）。同じ値で作り直してください" % (
                 names[0], nm, params[0], p))
     count = sum(len(m["meshes"]) for m in metas) + len(extra) + 1
+    if details is not None:
+        count += sum(len(m["meshes"]) for m in metas) + 1
     if count > max_files:
         raise LimitError("ファイル数 %d が上限 %d を超えます" % (count, max_files))
     version_dir = os.path.join(out_dir, index["dataVersion"])
@@ -445,6 +450,8 @@ def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes:
                         name, len(packed), max_file_bytes))
                 _write(os.path.join(part, "m", code + ".bin.gz"), packed)
                 sizes[code] = len(packed)
+        if details is not None:
+            details(part, sorted(sizes), log)
         for name, data in extra.items():
             if len(data) >= max_file_bytes:
                 raise LimitError("%s が大きすぎます（%d バイト。上限は %d バイト未満）" % (name, len(data), max_file_bytes))

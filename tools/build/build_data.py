@@ -1,5 +1,5 @@
 """実行入口。作業の場所（既定 /Volumes/4TB/SafeRoute。環境変数 SAFEROUTE_WORK で変える）の元データ
-（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 2）を作る。
+（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 3）と事故の詳細を作る。
 
   uv run python -m tools.build.build_data --area kanagawa          # 試しの範囲（config.AREAS）を 1 つの地域として作る
   uv run python -m tools.build.build_data --regions 5339,5239      # 1 次区画ごとに作り、成分の番号を全体でそろえる
@@ -18,7 +18,7 @@
 
 入力の PBF は、使うものだけに絞った <名前>-filtered.osm.pbf を隣に作って読む（入力より新しければ使い回す）。
 
-出力（形式は docs/data-format-v2.md）:
+出力（形式は docs/data-format-v3.md）:
   index.json                     版・出典・区画コードとファイルの大きさ（圧縮後）の一覧
   <dataVersion>/m/<code>.bin.gz  区画ごとの節点・辺・形状・右左折禁止・事故（バイナリを gzip したもの）
   places.json.gz                 地名・駅・バス停・施設（formatVersion 1 の JSON を gzip したもの）
@@ -38,6 +38,7 @@ from .config import (
     AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
     YEARS, WorkDirMissing, work_dir, work_path,  # noqa: F401（work_path はテストが見る）
 )
+from .details import CODEBOOK_URL, CODEBOOK_YEARS, SUPP_URL, write_details
 from .meshout import FORMAT_VERSION, LimitError, meshes_in_bbox, written_mesh
 from .osm import build_graph
 from .places import PLACES_FILE, build_places, places_bytes, write_places
@@ -112,10 +113,30 @@ def load_accidents(raw_dir, bbox, refresh):
     return accidents, per_year
 
 
-SPLIT_ACC_FORMAT = 1  # 地域ごとに分けた事故のファイルの形の版。変えたら上げる
+def ensure_detail_sources(raw_dir, refresh):
+    """事故の詳細に使う補充票・高速票（各年の CSV）とコード表（xlsx、CODEBOOK_YEARS）を、無いか refresh なら取る。
+    コード表の場所（古い順）を返す。"""
+    for y in YEARS:
+        for kind in ("hojuhyo", "kosokuhyo"):
+            path = os.path.join(raw_dir, "%s_%d.csv" % (kind, y))
+            if refresh or not os.path.exists(path):
+                print("取得: %d年 %s" % (y, kind), flush=True)
+                _download(SUPP_URL.format(y=y, kind=kind), path)
+    books = []
+    os.makedirs(os.path.join(raw_dir, "doc"), exist_ok=True)
+    for y in CODEBOOK_YEARS:
+        path = os.path.join(raw_dir, "doc", "codebook_%d.xlsx" % y)
+        if refresh or not os.path.exists(path):
+            print("取得: %d年 コード表" % y, flush=True)
+            _download(CODEBOOK_URL.format(y=y), path)
+        books.append(path)
+    return books
+
+
+SPLIT_ACC_FORMAT = 2  # 地域ごとに分けた事故のファイルの形の版。変えたら上げる
 SPLIT_ACC_MANIFEST = "split.json"
 # 地域の事故のファイルの 1 行 = この順の値の配列（dict の鍵を行ごとに持たないため。読むと load_accidents と同じ dict）
-_ACC_KEYS = ("lat", "lon", "yyyymm", "cats", "severity", "pref", "id")
+_ACC_KEYS = ("lat", "lon", "yyyymm", "cats", "severity", "pref", "id", "cond", "hour")
 
 
 def _csv_stamp(raw_dir):
@@ -511,7 +532,17 @@ def main(argv=None):
         "snapMinComponent": SNAP_MIN_COMPONENT,
     }
     try:
-        index = finish(stage_dirs, args.out, index, SNAP_MIN_COMPONENT, MAX_FILE_BYTES, MAX_FILES, dumps, extra)
+        books = ensure_detail_sources(npa_dir, args.refresh)
+    except OSError as e:
+        _err("補充票・高速票・コード表を取れませんでした: %s" % e)
+        return 2
+
+    def details(version_dir, codes, log):
+        return write_details(version_dir, npa_dir, YEARS, codes, books, MAX_FILE_BYTES, log)
+
+    try:
+        index = finish(stage_dirs, args.out, index, SNAP_MIN_COMPONENT, MAX_FILE_BYTES, MAX_FILES, dumps, extra,
+                       details=details)
     except BorderMismatch as e:
         _err(str(e))
         return 1

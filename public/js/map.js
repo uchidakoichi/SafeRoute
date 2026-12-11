@@ -13,7 +13,7 @@ const STYLE = {
   injury: { radius: 4, color: "#8a4b00", weight: 1, fillColor: "#ff9800", fillOpacity: 0.75 },
 };
 
-function accidentKinds(cats) {
+export function accidentKinds(cats) {
   const names = [1, 2, 4].filter((b) => cats & b).map((b) => S.kindNames[b]);
   return names.length ? S.kinds(names) : S.kindsNone;
 }
@@ -36,7 +36,8 @@ export function visibleMeshCodes(bounds, max) {
   return codes;
 }
 
-export function createMap(el, { onClick, onMove, view } = {}) {
+// accidentPopup(a): 事故の点を押したときの吹き出しの中身（DOM の要素）。無ければ年月・種類・程度だけ
+export function createMap(el, { onClick, onMove, view, accidentPopup } = {}) {
   const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([view.lat, view.lon], view.zoom);
   map.attributionControl.setPrefix(S.attrLeaflet);
   L.tileLayer(GSI_STD, {
@@ -60,9 +61,9 @@ export function createMap(el, { onClick, onMove, view } = {}) {
   accidentLayer.on("click", (e) => {
     const a = e.layer._accident;
     if (!a) return;
-    const html = [S.yearMonth(a[2]), accidentKinds(a[3]), S.severity[a[4]] || ""]
-      .map(escapeHtml).join("<br>");
-    L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
+    const content = accidentPopup ? accidentPopup(a)
+      : [S.yearMonth(a[2]), accidentKinds(a[3]), S.severity[a[4]] || ""].map(escapeHtml).join("<br>");
+    L.popup().setLatLng(e.latlng).setContent(content).openOn(map);
     L.DomEvent.stopPropagation(e);
   });
 
@@ -103,7 +104,7 @@ export function createMap(el, { onClick, onMove, view } = {}) {
       if (!on) map.closePopup();
       accidentLayer.eachLayer((m) => { m.options.interactive = on; });
     },
-    // 事故の点を見えている範囲の分に入れ替える。accidents: [lat, lon, yyyymm, cats, severity, accId]
+    // 事故の点を見えている範囲の分に入れ替える。accidents: [lat, lon, yyyymm, cats, severity, accId, cond, hour]
     setAccidents(accidents, version) {
       if (accVersion !== version) { accidentLayer.clearLayers(); accMarkers.clear(); accVersion = version; }
       const pad = map.getBounds().pad(0.5);

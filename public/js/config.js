@@ -13,10 +13,19 @@ export const SNAP_MAX_M = 300;
 export const SPEED_KMH = { foot: 4.8, bike: 15 };
 export const CATEGORY = { PEDESTRIAN: 1, BIKE: 2, VEHICLE: 4 };
 export const DEFAULT_CATEGORIES = { foot: 1, bike: 2, car: 7 };
-export const FORMAT_VERSION = 2;
+// 時間帯・天候の絞り込み（区画ファイルの accCond と同じ印。docs/data-format-v3.md）。
+// 時間帯は本票の「昼夜」コードを 3 つにまとめたもの（まとめ方は自主基準。README）: 昼・明け方/夕方・夜。
+// 天候は本票の「天候」コード 1 晴〜5 雪。
+export const TIME_BITS = { DAY: 1, TWILIGHT: 2, NIGHT: 4 };
+export const WEATHER_BITS = { FINE: 8, CLOUDY: 16, RAIN: 32, FOG: 64, SNOW: 128 };
+export const TIME_MASK = 7;
+export const WEATHER_MASK = 248;
+export const ALL_CONDITIONS = 255;
+export const FORMAT_VERSION = 3;
 // places.json（地名）の形式は 1 のまま（設計 §10.5）
 export const PLACES_FORMAT_VERSION = 1;
-// index.json・places.json の置き場所（末尾は /）。区画は DATA_BASE + dataVersion + "/m/<区画>.bin.gz"（gzip）。
+// index.json・places.json の置き場所（末尾は /）。区画は DATA_BASE + dataVersion + "/m/<区画>.bin.gz"（gzip）、
+// 事故の詳細は DATA_BASE + dataVersion + "/d/<区画>.json.gz"、コード表は DATA_BASE + dataVersion + "/codes.json"。
 // 手元（localhost）では tools/devserver.py が作業の場所の data/（既定 /Volumes/4TB/SafeRoute/data）を /data/ で配る。
 // 公開先は別の Cloudflare Pages（データ用）。
 // Worker の中でも同じ値になるよう、手元は根からの絶対パスにする（相対だと Worker の置き場所から数えてしまう）。

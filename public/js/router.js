@@ -1,6 +1,7 @@
 // ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
 import { SEVERITY_WEIGHT, SAFETY_STEPS, DEFAULT_SAFETY, MAX_DETOUR, DETOUR_STEPS, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
-  STORE_MAX_RAW_BYTES } from "./config.js";
+  STORE_MAX_RAW_BYTES, ALL_CONDITIONS } from "./config.js";
+import { condMatches, hasConditions } from "./filter.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
 import { DataVersionChanged } from "./meshstore.js";
@@ -31,27 +32,29 @@ function baseCost(graph, mode, e) {
   return kmh > 0 ? graph.edge.len[e] / (kmh / 3.6) : Infinity;
 }
 
-export function edgeWeight(graph, e, categories) {
+// 辺に結び付く事故のうち、種類（categories）と時間帯・天候（conditions、filter.js）に合うものの重みの合計
+export function edgeWeight(graph, e, categories, conditions = ALL_CONDITIONS) {
   const { acc, accStart } = graph.edge;
   let w = 0;
   for (let i = accStart[e]; i < accStart[e + 1]; i++) {
     const a = graph.accidents[acc[i]];
-    if (a[3] & categories) w += SEVERITY_WEIGHT[a[4]] || 0;
+    if ((a[3] & categories) && condMatches(a[6], conditions)) w += SEVERITY_WEIGHT[a[4]] || 0;
   }
   return w;
 }
 
-// 種類ごとの辺の重みを覚えておく（道路網が伸びたら広げる。-1 は未計算）
-function weightFn(graph, categories) {
+// 種類・時間帯・天候ごとの辺の重みを覚えておく（道路網が伸びたら広げる。-1 は未計算）
+function weightFn(graph, categories, conditions) {
   const c = cache(graph);
+  const key = categories * 256 + conditions;
   return (e) => {
-    let w = c.weights.get(categories);
+    let w = c.weights.get(key);
     if (!w || w.length <= e) {
       const nw = new Float64Array(Math.max(graph.edge.id.length, e + 1)).fill(-1);
       if (w) nw.set(w);
-      c.weights.set(categories, (w = nw));
+      c.weights.set(key, (w = nw));
     }
-    if (w[e] < 0) w[e] = edgeWeight(graph, e, categories);
+    if (w[e] < 0) w[e] = edgeWeight(graph, e, categories, conditions);
     return w[e];
   };
 }
@@ -97,11 +100,14 @@ class Heap {
   }
 }
 
-function makeRoute(graph, mode, states, categories) {
+// 事故の件数は、選んだ種類・時間帯・天候に合うもの。種類か時間帯・天候を 1 つも選んでいなければ、すべての事故
+function makeRoute(graph, mode, states, categories, conditions = ALL_CONDITIONS) {
   const { len, acc, accStart } = graph.edge;
   const edges = [], dirs = [];
   let distanceM = 0, baseSum = 0;
-  const cmask = categories || ALL_CATEGORIES;
+  const filtered = categories && hasConditions(conditions);
+  const cmask = filtered ? categories : ALL_CATEGORIES;
+  const conds = filtered ? conditions : ALL_CONDITIONS;
   const seen = new Set();
   let accidentCount = 0, fatalCount = 0;
   for (const s of states) {
@@ -116,7 +122,7 @@ function makeRoute(graph, mode, states, categories) {
       if (seen.has(id)) continue;
       seen.add(id);
       const a = graph.accidents[id];
-      if (a[3] & cmask) {
+      if ((a[3] & cmask) && condMatches(a[6], conds)) {
         accidentCount++;
         if (a[4] === 1) fatalCount++;
       }
@@ -148,13 +154,14 @@ function versionCheck(store, graph) {
 
 // A*。fromNode・toNode は store.graph の中の位置（読んである節点）。節点を広げる前に、その家の区画を読む。
 // 見積もり: 歩き・自転車は直線距離（m）、車は直線距離 ÷ データ中の最高速度（秒）。
-export async function findRoute(store, { mode, fromNode, toNode, categories, safety }, budget = null) {
+export async function findRoute(store, { mode, fromNode, toNode, categories, conditions = ALL_CONDITIONS, safety },
+  budget = null) {
   const dirFlags = DIR_FLAGS[mode];
   if (!dirFlags) throw new Error("unknown mode: " + mode);
   const g = store.graph;
-  if (fromNode === toNode) return makeRoute(g, mode, [], categories);
+  if (fromNode === toNode) return makeRoute(g, mode, [], categories, conditions);
   const isCar = mode === "car";
-  const w = safety > 0 && categories ? weightFn(g, categories) : null;
+  const w = safety > 0 && categories && hasConditions(conditions) ? weightFn(g, categories, conditions) : null;
   const tLat = g.nodeLat[toNode], tLon = g.nodeLon[toNode];
   const hScale = H_FACTOR * (isCar ? (store.maxCarKmh > 0 ? 3.6 / store.maxCarKmh : 0) : 1);
   const h = (n) => (hScale ? hScale * haversineM(g.nodeLat[n], g.nodeLon[n], tLat, tLon) : 0);
@@ -224,7 +231,7 @@ export async function findRoute(store, { mode, fromNode, toNode, categories, saf
   const states = [];
   for (let s = goal; s >= 0; s = prev[s]) states.push(s);
   states.reverse();
-  return makeRoute(g, mode, states, categories);
+  return makeRoute(g, mode, states, categories, conditions);
 }
 
 // 状態 s = 2*辺 + 向き（0: from→to、1: to→from）。s の行き先の節点
@@ -258,7 +265,8 @@ export function detourCap(v) {
   return DETOUR_STEPS.includes(v) ? v : MAX_DETOUR;
 }
 
-async function plan(store, { mode, from, to, categories, safetyLevel, maxDetour }, longRoute) {
+async function plan(store, { mode, from, to, categories, conditions = ALL_CONDITIONS, safetyLevel, maxDetour },
+  longRoute) {
   if (!store.index) await store.loadIndex();
   if (!store.has(meshCode(from.lat, from.lon))) return { status: "outOfArea", side: "from" };
   if (!store.has(meshCode(to.lat, to.lon))) return { status: "outOfArea", side: "to" };
@@ -284,7 +292,7 @@ async function plan(store, { mode, from, to, categories, safetyLevel, maxDetour 
     }
     if (a.node === b.node) return { status: "same" };
 
-    q = { mode, fromNode: a.node, toNode: b.node, categories };
+    q = { mode, fromNode: a.node, toNode: b.node, categories, conditions };
     shortest = await findRoute(store, { ...q, safety: 0 }, budget);
     if (!shortest) return { status: "unreachable", stats: stats() };
   } catch (err) {
@@ -294,7 +302,7 @@ async function plan(store, { mode, from, to, categories, safetyLevel, maxDetour 
 
   let safety = safetyStep(safetyLevel);
   // 種類なし・最短に事故なし → 重みを付けても最短が最良
-  const sw = categories ? shortestWeight(store.graph, shortest, categories) : 0;
+  const sw = categories && hasConditions(conditions) ? shortestWeight(store.graph, shortest, categories, conditions) : 0;
   if (sw === 0) {
     return { status: "ok", shortest, safer: shortest, detourCapped: false, safetyUsed: safety, stats: stats() };
   }
@@ -351,8 +359,8 @@ export function sameRoute(a, b) {
   return true;
 }
 
-function shortestWeight(graph, route, categories) {
+function shortestWeight(graph, route, categories, conditions) {
   let s = 0;
-  for (const e of route.edges) s += edgeWeight(graph, e, categories);
+  for (const e of route.edges) s += edgeWeight(graph, e, categories, conditions);
   return s;
 }
