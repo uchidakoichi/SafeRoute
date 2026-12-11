@@ -1,5 +1,5 @@
 // 区画（標準地域メッシュの 2 次区画）を必要な分だけ読み、1 つの道路網へ足していく。
-// DOM に触れない（Worker でも動く）。形式は docs/data-format-v2.md。
+// DOM に触れない（Worker でも動く）。形式は docs/data-format-v3.md。
 import { DATA_BASE } from "./config.js";
 import { DataError, decodeMesh, gunzipIfNeeded, parseIndex } from "./data.js";
 import { meshCode } from "./mesh.js";
@@ -54,7 +54,7 @@ function emptyGraph() {
     geom: new Float64Array(0), // [lat, lon, ...]（度）
     nGeom: 0,
     nAccLinks: 0,
-    accidents: [], // [lat, lon, yyyymm, cats, severity, accId]
+    accidents: [], // [lat, lon, yyyymm, cats, severity, accId, cond（時間帯・天候の印）, hour（0〜23、不明 255）]
     accIndex: new Map(), // 事故の番号 → 位置
     meshAccidents: new Map(), // 区画コード → 地点がその区画にある事故の位置
     meshNodes: new Map(), // 区画コード → 家がその区画の節点の位置
@@ -199,7 +199,7 @@ function merge(g, m) {
     if (x === undefined) {
       x = g.accidents.length;
       const lat = m.accLat[i] / 1e6, lon = m.accLon[i] / 1e6, cs = m.accCatsSev[i];
-      g.accidents.push([lat, lon, m.accYyyymm[i], cs & 15, cs >> 4, id]);
+      g.accidents.push([lat, lon, m.accYyyymm[i], cs & 15, cs >> 4, id, m.accCond[i], m.accHour[i]]);
       g.accIndex.set(id, x);
       const home = meshCode(lat, lon);
       let list = g.meshAccidents.get(home);

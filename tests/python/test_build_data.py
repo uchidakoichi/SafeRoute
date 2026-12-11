@@ -53,6 +53,9 @@ class CliTest(unittest.TestCase):
             mock.patch.object(build_data, "PREF_CODES", {"test": ("45",)}),
             mock.patch.object(build_data, "load_accidents", fake_load),
             mock.patch.object(build_data, "SNAP_MIN_COMPONENT", 2),
+            # 事故の詳細（補充票・高速票・コード表）は test_details.py で確かめる。ここでは取らず、書かない
+            mock.patch.object(build_data, "ensure_detail_sources", lambda raw, refresh: []),
+            mock.patch.object(build_data, "write_details", lambda *a, **k: 0),
         ] + [mock.patch.object(build_data, k, v) for k, v in patches.items()]
         for p in ps:
             p.start()
@@ -80,7 +83,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(code, 0, out)
             with open(os.path.join(d, "index.json"), encoding="utf-8") as f:
                 index = json.load(f)
-            self.assertEqual(index["formatVersion"], 2)
+            self.assertEqual(index["formatVersion"], 3)
             self.assertRegex(index["dataVersion"], r"^\d{14}$")
             self.assertEqual(index["years"], [2019, 2025])
             self.assertEqual(index["snapMinComponent"], 2)

@@ -20,6 +20,33 @@ COL_YEAR = "発生日時　　年"
 COL_MONTH = "発生日時　　月"
 COL_KIND = "事故内容"
 COL_PREF = "都道府県コード"
+COL_HOUR = "発生日時　　時"
+COL_DAYNIGHT = "昼夜"
+COL_WEATHER = "天候"
+
+# 絞り込みの印（区画ファイルの accCond。docs/data-format-v3.md）。
+# 時間帯は本票の「昼夜」コード（コード表 2025）をそのまま 3 つにまとめる（まとめ方は自主基準。README）:
+#   1 = 昼（12 昼－昼）、2 = 明け方・夕方（11 昼－明・13 昼－暮・21 夜－暮・23 夜－明。日の出・日の入りの前後 1 時間）、
+#   4 = 夜（22 夜－夜）
+# 天候は本票の「天候」コード 1 晴・2 曇・3 雨・4 霧・5 雪 → 8 << (コード - 1)（8・16・32・64・128）。
+# 分からない値は印を立てない（0）。
+_DAYNIGHT_BITS = {"12": 1, "11": 2, "13": 2, "21": 2, "23": 2, "22": 4}
+WEATHER_SHIFT = 3
+
+
+def cond_bits(daynight, weather):
+    """本票の「昼夜」「天候」の値 → accCond の印。"""
+    b = _DAYNIGHT_BITS.get(daynight.strip(), 0)
+    w = weather.strip()
+    if w in ("1", "2", "3", "4", "5"):
+        b |= 1 << (WEATHER_SHIFT + int(w) - 1)
+    return b
+
+
+def hour_value(v):
+    """本票の「発生日時 時」→ 0〜23。分からなければ 255。"""
+    v = v.strip()
+    return int(v) if v.isdigit() and int(v) < 24 else 255
 
 
 def dms_to_deg(value):
@@ -83,6 +110,8 @@ def scan_accidents(path, select, stats=None, year=None):
         for n in need:
             if n not in idx:
                 raise ValueError("見出しに列がありません: %r" % n)
+        # 時刻・昼夜・天候は絞り込みと吹き出しに使う。無い CSV（テスト用の小さなもの）では「分からない」にする
+        ih, idn, iw = idx.get(COL_HOUR), idx.get(COL_DAYNIGHT), idx.get(COL_WEATHER)
         for row in reader:
             if not row:
                 continue
@@ -103,6 +132,8 @@ def scan_accidents(path, select, stats=None, year=None):
                 "cats": classify(row[idx[COL_TYPE_A]], row[idx[COL_TYPE_B]]),
                 "severity": int(row[idx[COL_KIND]]),
                 "pref": row[idx[COL_PREF]].strip(),  # 警察の都道府県コード（神奈川 45 など。JIS とは違う）
+                "cond": cond_bits(row[idn] if idn is not None else "", row[iw] if iw is not None else ""),
+                "hour": hour_value(row[ih]) if ih is not None else 255,
             }
             if year is not None:
                 if stats["rows"] >= ROWS_PER_YEAR:

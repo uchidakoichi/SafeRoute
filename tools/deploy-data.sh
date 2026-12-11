@@ -2,7 +2,7 @@
 # <作業の場所>/data/ から配るものだけを 1 つの置き場（<作業の場所>/data-site/）にまとめ、データ用の Cloudflare Pages
 # へ出す。作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる。
 # まとめるもの: index.json・places.json.gz（1.1 までの版のための places.json もあれば）・addr.json と住所の今の版
-# （addr/<版>/）・今の版（index.json の dataVersion）の置き場所・その 1 つ前の版の置き場所
+# （addr/<版>/）・今の版（index.json の dataVersion）の置き場所（区画 m/・事故の詳細 d/・codes.json）・その 1 つ前の版の置き場所
 # （あれば）・tools/data-site/_headers。2 つの版で 20,000 ファイルを超えるときは今の版だけ（設計 §10-6）。
 # 出す前に、ファイル数 20,000 以下・1 ファイル 25 MiB 未満（Cloudflare Pages の上限）を確かめる。区画は gzip した
 # .bin.gz のまま置くので、大きさは圧縮後で確かめる。

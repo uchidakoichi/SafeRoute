@@ -130,6 +130,9 @@ class RegionalBuildTest(unittest.TestCase):
                               lambda raw, codes, m, out, refresh: dict.fromkeys(codes)),
             mock.patch.object(build_data, "load_accidents", fake_load),
             mock.patch.object(build_data, "SNAP_MIN_COMPONENT", min_component),
+            # 事故の詳細（補充票・高速票・コード表）は test_details.py で確かめる。ここでは取らず、書かない
+            mock.patch.object(build_data, "ensure_detail_sources", lambda raw, refresh: []),
+            mock.patch.object(build_data, "write_details", lambda *a, **k: 0),
         ]
         for p in ps:
             p.start()
@@ -166,7 +169,7 @@ class RegionalBuildTest(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         index, meshes = self.meshes(d)
         self.assertEqual({region_of(c) for c in index["meshes"]}, {"5239", "5339"})
-        self.assertEqual(index["formatVersion"], 2)
+        self.assertEqual(index["formatVersion"], 3)
         self.assertEqual(index["snapMinComponent"], 3)
 
     def test_components_agree_across_regions_and_match_whole_graph(self):

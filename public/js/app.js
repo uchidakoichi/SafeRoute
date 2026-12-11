@@ -2,10 +2,16 @@
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
+import { condMatches, hasConditions } from "./filter.js";
+import { DetailStore } from "./details.js";
+import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
-import { createMap, visibleMeshCodes } from "./map.js";
+import { createMap, visibleMeshCodes, accidentKinds } from "./map.js";
+
+// 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）
+const COND_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -32,6 +38,7 @@ const state = {
   pick: null, // "from" | "to" | null
   ready: false, // index.json を読めて、探せる
   meta: null, // {dataVersion, years, builtAt, osmTimestamp}
+  accVersion: null, // 地図に出している事故の点のデータの版（詳しい内容を同じ版から読む）
 };
 
 let view;
@@ -83,6 +90,14 @@ function fillText() {
   for (const c of [CATEGORY.PEDESTRIAN, CATEGORY.BIKE, CATEGORY.VEHICLE]) {
     $(`#cat-${c}-label`).textContent = S.categories[c];
   }
+  $("#time-legend").textContent = S.timeLegend;
+  $("#weather-legend").textContent = S.weatherLegend;
+  for (const b of COND_BITS) $(`#cond-${b}-label`).textContent = S.condNames[b];
+  $("#time-help").textContent = S.timeHelp;
+  $("#cond-help").textContent = S.condHelp;
+  $("#acc-detail-title").textContent = S.detailTitle;
+  $("#acc-detail-note").textContent = S.detailNote;
+  $("#acc-detail-close").textContent = S.detailClose;
   $("#safety-legend").textContent = S.safetyLegend;
   $("#safety-min-label").textContent = S.safetyMin;
   $("#safety-max-label").textContent = S.safetyMax;
@@ -184,6 +199,7 @@ function renderSettings() {
   const s = state.settings;
   $(`#mode-${s.mode}`).checked = true;
   for (const c of [CATEGORY.PEDESTRIAN, CATEGORY.BIKE, CATEGORY.VEHICLE]) $(`#cat-${c}`).checked = (s.categories & c) !== 0;
+  for (const b of COND_BITS) $(`#cond-${b}`).checked = (s.conditions & b) !== 0;
   const sl = $("#safety");
   sl.value = String(s.safetyLevel);
   sl.setAttribute("aria-valuetext", S.safetyValue(s.safetyLevel, SAFETY_STEPS.length - 1));
@@ -191,9 +207,11 @@ function renderSettings() {
 }
 
 function setSettings(next) {
+  const condChanged = next.conditions !== state.settings.conditions;
   state.settings = next;
   if (!saveSettings(next)) showError(S.settingsNotSaved);
   renderSettings();
+  if (condChanged) updateAccidents();
   if (state.points.from && state.points.to && state.ready) runSearch();
 }
 
@@ -205,6 +223,12 @@ function bindSettings() {
       let c = 0;
       document.querySelectorAll('input[name="cat"]').forEach((x) => { if (x.checked) c |= Number(x.value); });
       setSettings({ ...state.settings, categories: c });
+    }));
+  document.querySelectorAll('input[name="cond"]').forEach((el) =>
+    el.addEventListener("change", () => {
+      let c = 0;
+      document.querySelectorAll('input[name="cond"]').forEach((x) => { if (x.checked) c |= Number(x.value); });
+      setSettings({ ...state.settings, conditions: c });
     }));
   // スライダーは動かしている間も探し直す（止まって少ししてから。探索中に動かしたら後の値だけ出す）
   let timer = 0;
@@ -417,6 +441,7 @@ async function runSearch() {
         from: { lat: from.lat, lon: from.lon },
         to: { lat: to.lat, lon: to.lon },
         categories: state.settings.categories,
+        conditions: state.settings.conditions,
         safetyLevel: state.settings.safetyLevel,
         maxDetour: state.settings.maxDetour,
       },
@@ -464,6 +489,7 @@ function showResult(r) {
   setMapStatus(same ? S.mapSummarySame(r.shortest) : S.mapSummary(r.shortest, safer));
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
+  else if (!hasConditions(s.conditions)) addNote(S.noConditions);
   else if (r.saferTooFar) addNote(S.saferTooFar);
   else if (r.detourCapped) addNote(S.detourCapped(s.maxDetour));
   else {
@@ -500,7 +526,10 @@ async function updateAccidents() {
   try {
     const res = await ask({ type: "accidents", codes });
     if (seq !== accSeq) return;
-    view.setAccidents(res.accidents, res.dataVersion);
+    state.accVersion = res.dataVersion;
+    // 地図の点は時間帯・天候で絞る（種類では絞らない。どの種類の事故も見られるように）
+    const cond = state.settings.conditions;
+    view.setAccidents(res.accidents.filter((a) => condMatches(a[6], cond)), res.dataVersion);
     view.showAccidentLayer(true);
     hint.hidden = true;
   } catch (err) {
@@ -508,6 +537,76 @@ async function updateAccidents() {
     console.error("accidents failed:", err);
     hint.hidden = true;
     showError(S[err && err.key] || S.unexpectedError);
+  }
+}
+
+// ---------- 事故の吹き出しと詳しい内容 ----------
+const details = new DetailStore();
+
+function line(text, cls) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  if (cls) p.className = cls;
+  return p;
+}
+
+// 吹き出し: 年月・時刻、時間帯・天候、関わった人、程度、（読めたら）事故の種類、「詳しく見る」
+function accidentPopup(a) {
+  const box = document.createElement("div");
+  box.className = "acc-popup";
+  box.append(line([S.yearMonth(a[2]), S.hourOf(a[7])].filter(Boolean).join(" ")));
+  const cond = S.condOf(a[6]);
+  if (cond) box.append(line(cond));
+  box.append(line(accidentKinds(a[3])), line(S.severity[a[4]] || ""));
+  const type = line("");
+  type.hidden = true;
+  box.append(type);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = S.popupMore;
+  btn.addEventListener("click", () => openDetail(a));
+  box.append(btn);
+  const version = state.accVersion;
+  details.accident(version, meshCode(a[0], a[1]), a[5]).then((d) => {
+    if (d && d.summary.type) { type.textContent = S.popupType(d.summary.type); type.hidden = false; }
+  }, () => {}); // 読めなくても吹き出しはそのまま（「詳しく見る」で知らせる）
+  return box;
+}
+
+let detailSeq = 0;
+
+async function openDetail(a) {
+  const dlg = $("#acc-detail");
+  const status = $("#acc-detail-status");
+  const body = $("#acc-detail-body");
+  const seq = ++detailSeq;
+  body.replaceChildren();
+  status.textContent = S.detailLoading;
+  if (!dlg.open) dlg.showModal();
+  let d;
+  try {
+    d = await details.accident(state.accVersion, meshCode(a[0], a[1]), a[5]);
+  } catch (err) {
+    if (seq !== detailSeq) return;
+    console.error("detail failed:", err);
+    status.textContent = S.detailFailed;
+    return;
+  }
+  if (seq !== detailSeq) return;
+  if (!d) { status.textContent = S.detailMissing; return; }
+  status.textContent = S.detailSummary(d.summary);
+  for (const sec of d.sections) {
+    const h = document.createElement("h3");
+    h.textContent = sec.kind === "h" ? S.sectionMain : sec.kind === "s" ? S.sectionSupp(sec.index) : S.sectionHwy;
+    const dl = document.createElement("dl");
+    for (const r of sec.rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = r.name;
+      const dd = document.createElement("dd");
+      dd.textContent = r.value === "" ? S.detailEmpty : r.text ?? (r.coded ? S.detailNoCode(r.value) : r.value);
+      dl.append(dt, dd);
+    }
+    body.append(h, dl);
   }
 }
 
@@ -537,6 +636,7 @@ async function start() {
     onClick: onMapClick,
     view: loadView(),
     onMove: () => { saveView(view.getView()); updateAccidents(); },
+    accidentPopup,
   });
   renderSettings();
   renderPoints();
