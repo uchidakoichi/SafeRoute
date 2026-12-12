@@ -70,4 +70,5 @@ big=$(find "$STAGE" -type f -size +$((MAX_BYTES - 1))c)
 if [ -n "$big" ]; then echo "25 MiB 以上のファイルがある:" >&2; echo "$big" >&2; exit 1; fi
 echo "まとめた: ${STAGE}（$n ファイル。版 $cur${prev:+ と 1 つ前の $prev}）"
 [ "${1:-}" = "--stage" ] && exit 0
-npx wrangler pages deploy "$STAGE" --project-name anzennavi-data --branch main
+# 版を決めて使う（自動更新で、確かめていない新しい版が勝手に入らないように）
+npx --yes "wrangler@${WRANGLER_VERSION:-4.173.1}" pages deploy "$STAGE" --project-name anzennavi-data --branch main --commit-dirty=true

@@ -13,6 +13,7 @@ uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DI
 uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.05] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
 python3 -m tools.build.crime [--fetch] [--prefs 14]   # 治安の参考（窃盗 7 手口）。--fetch で元のファイルを取り、無しで crime.json と crime/<版>/ を作る（docs/crime-data-format.md）
+python3 -m tools.update.run [--only mesh|addr|crime] [--no-deploy] [--quiet]   # データの自動更新（月 1 回 launchd から。docs/自動更新.md）
 tools/fetch_osm.sh kanto                         # Geofabrik の PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合。全国は japan）
 tools/deploy-data.sh [--stage]                   # <作業の場所>/data/ をデータ用の Pages（anzennavi-data）へ出す
 npm test                                         # node --test tests/js/*.test.mjs（ディレクトリ指定は不可）
@@ -40,6 +41,10 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 ### 治安の参考（窃盗 7 手口、1.14.0）
 
 都道府県警察の犯罪オープンデータ（町丁目の名前まで。座標なし）→ `crime.py` が国勢調査の町の境界に名前で合わせる → `crime/<版>/<区画>.json.gz`（1 次メッシュの 4 分の 1）→ `crime.js`（読み込み・色の段・町の引き当て）→ `map.js` `setCrime`（ルートと事故の下の層）。既定はオフ（設定 `crime`）。**ルートの計算には入れない**。件数だけを出し、「危ない町」とは書かない。データの無い県は灰色（0 件と区別する）。取得元は `crime_sources.json`。
+
+### データの自動更新（1.15.0）
+
+`tools/update/`（`run.py` 全体、`crime_find.py` 犯罪オープンデータの新しい年を探す、`polite.py` robots.txt を守って取る、`checks.py` 検査、`routes.mjs` 決まった経路、`install.sh` launchd の登録）。**検査に通らないデータは公開しない**。`main` に入ったコードがそのまま毎月この Mac で動く（別の複製を使う）。事故の年は `config.accident_years()`（`SAFEROUTE_YEARS` → `raw/npa/years.json` → 既定）、犯罪の年は `crime_sources.json` に `raw/crime/auto.json` を重ねて決まる。説明のページにデータの年や日付を書くときは `data-fact`（`facts.js`）を使う。
 
 ## 守ること
 

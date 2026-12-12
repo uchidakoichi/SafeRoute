@@ -18,14 +18,15 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 from .accidents import COL_LAT, COL_LON, ROWS_PER_YEAR, dms_to_deg
+from .config import YEARS
 from .meshout import written_mesh
 
 DETAILS_FORMAT = 1
 CODES_FILE = "codes.json"
 
-# コード表（xlsx）は 2022 年から。2019〜2021 は PDF だけなので、2022〜2025 の表を合わせて使い、
+# コード表（xlsx）は 2022 年から。2019〜2021 は PDF だけなので、2022 年からの表を合わせて使い、
 # 2019〜2021 にだけある列（上下線・環状交差点の直径）は 2021 年の PDF のコード表から写した（下の OLD_SHEETS）。
-CODEBOOK_YEARS = (2022, 2023, 2024, 2025)
+CODEBOOK_YEARS = tuple(range(2022, max(2025, YEARS[-1]) + 1))
 CODEBOOK_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/codebook_{y}.xlsx"
 SUPP_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/{kind}_{y}.csv"
 

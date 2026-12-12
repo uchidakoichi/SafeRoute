@@ -103,13 +103,13 @@
 
 <h2 id="crime">治安の参考（窃盗7手口）</h2>
 <ul>
-  <li>入力欄の下の方の「治安の参考（窃盗7手口の町ごとの件数）を地図に出す」にチェックを入れると、2025年に警察が認知した窃盗のうち、ひったくり・車上ねらい・部品ねらい・自動販売機ねらい・自動車盗・オートバイ盗・自転車盗の件数で町を塗り分けます。全国の警察が同じ形で公開しているのが、この7つです。</li>
+  <li>入力欄の下の方の「治安の参考（窃盗7手口の町ごとの件数）を地図に出す」にチェックを入れると、1年間（<span data-fact="crimeYears">2025年</span>。都道府県により違うことがあります）に警察が認知した窃盗のうち、ひったくり・車上ねらい・部品ねらい・自動販売機ねらい・自動車盗・オートバイ盗・自転車盗の件数で町を塗り分けます。全国の警察が同じ形で公開しているのが、この7つです。</li>
   <li>色は1 km²あたりの件数です。塗っていない町は0件、灰色はデータの無い県です。1〜2件の町は、偶然の差が大きいので、いちばん薄い色にしています。地図を押すと、その町の内訳が出ます。</li>
   <li>出発地・目的地を決めると、その町の件数を文でも出します。</li>
   <li><strong>町が安全か危険かの判定ではありません。</strong>人や自転車の多い駅前や繁華街で件数は多くなります。住んでいる人や通る人の多さで割った値ではありません。暴行や不審者などの情報は入っていません。</li>
   <li>公開されている場所は町の名前までなので、道ごとの件数は分かりません。そのため、<strong>ルートの計算には使っていません</strong>。</li>
-  <li>町の形は2020年の国勢調査のものです。その後にできた町などで、町を特定できない件数（全体の2.4%）は、色に入れず、市区町村の件数として町の内訳に書いています。</li>
-  <li>茨城県は2025年のデータが公開されていません。島根県の自動販売機ねらいと宮崎県のひったくりは、データが見当たらないため数に入っていません。</li>
+  <li>町の形は2020年の国勢調査のものです。その後にできた町などで、町を特定できない件数（2026年12月のデータで全体の2.4%）は、色に入れず、市区町村の件数として町の内訳に書いています。</li>
+  <li>データの無い県や、確認できない手口もあります（地図を押すと出ます）。2026年12月のデータでは、茨城県は2025年のデータが公開されておらず、島根県の自動販売機ねらいと宮崎県のひったくりは、データが見当たらないため数に入っていません。</li>
 </ul>
 
 <h2 id="offline">電波の悪い所で使う</h2>
@@ -177,8 +177,8 @@
 <ul>
   <li>出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成（公共データ利用規約 PDL1.0）</li>
   <li>© OpenStreetMap contributors（ODbL）。道路と、検索に使う駅・バス停・施設・地名のデータ</li>
-  <li><a href="https://nlftp.mlit.go.jp/isj/" rel="noopener">「位置参照情報ダウンロードサービス」（国土交通省）</a>を加工して作成。住所の検索のデータ（令和7年）</li>
-  <li>都道府県警察の「犯罪オープンデータ」（2025年、2026年12月12日に利用。愛知県は12月13日）を加工して作成。治安の参考のデータ（<a href="#crime-sources">都道府県ごとのページ</a>）</li>
+  <li><a href="https://nlftp.mlit.go.jp/isj/" rel="noopener">「位置参照情報ダウンロードサービス」（国土交通省）</a>を加工して作成。住所の検索のデータ</li>
+  <li>都道府県警察の「犯罪オープンデータ」（<span data-fact="crimeYears">2025年</span>、<span data-fact="crimeBuiltAt">2026年12月13日</span>に作成）を加工して作成。治安の参考のデータ（<a href="#crime-sources">都道府県ごとのページ</a>）</li>
   <li><a href="https://www.e-stat.go.jp/" rel="noopener">「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局、e-Stat）</a>を加工して作成。治安の参考の町の形</li>
   <li><a href="https://maps.gsi.go.jp/development/ichiran.html" rel="noopener">地理院タイル</a></li>
   <li><a href="https://leafletjs.com" rel="noopener">Leaflet</a>（BSD-2-Clause）</li>
@@ -193,7 +193,7 @@
   <li><a href="https://www.police.pref.akita.lg.jp/kenkei/statistics" rel="noopener">秋田県警察</a></li>
   <li><a href="https://www.pref.yamagata.jp/020051/kensei/shoukai/toukeijouhou/tokeijoho-opendate/opendata/cata1.html" rel="noopener">山形県警察</a></li>
   <li><a href="https://www.police.pref.fukushima.jp/seianki/homepage/top_page/R07custom.crime_open_data.html" rel="noopener">福島県警察</a></li>
-  <li><a href="https://www.pref.ibaraki.jp/kenkei/a01_safety/statistics/opendata.html" rel="noopener">茨城県警察</a>（2025年のデータなし）</li>
+  <li><a href="https://www.pref.ibaraki.jp/kenkei/a01_safety/statistics/opendata.html" rel="noopener">茨城県警察</a></li>
   <li><a href="https://data.bodik.jp/organization/090000?groups=gr_9900&amp;tags=%E7%8A%AF%E7%BD%AA" rel="noopener">栃木県警察</a></li>
   <li><a href="https://www.police.pref.gunma.jp/site/police/28701.html" rel="noopener">群馬県警察</a></li>
   <li><a href="https://www.police.pref.saitama.lg.jp/c0011/kurashi/0pendata2019/opendate-2019.html" rel="noopener">埼玉県警察</a></li>
@@ -235,5 +235,6 @@
   <li><a href="https://www.police.pref.okinawa.jp/docs/2026062900070/" rel="noopener">沖縄県警察</a></li>
 </ul>
 <p><a href="./">← 地図にもどる</a></p>
+<script type="module" src="js/facts.js"></script>
 </body>
 </html>

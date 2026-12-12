@@ -15,7 +15,7 @@ import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
 import { createMap, visibleMeshCodes, accidentKinds, CRIME_COLORS, CRIME_NO_DATA, CRIME_OPACITY,
   CRIME_NO_DATA_OPACITY } from "./map.js";
-import { createCrimeStore, crimeBand, crimeTiles } from "./crime.js";
+import { createCrimeStore, crimeBand, crimeTiles, crimeYear, crimeYears } from "./crime.js";
 
 // 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）と、曜日・祝日のチェック（区画ファイルの accDay）
 const COND_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
@@ -671,8 +671,8 @@ async function updateAccidents() {
 const crime = createCrimeStore();
 let crimeSeq = 0, crimePointSeq = 0, crimePopupSeq = 0;
 
-function fillCrimeLegend(year) {
-  $("#crime-legend-title").textContent = S.crimeLegendTitle(year);
+function fillCrimeLegend(years) {
+  $("#crime-legend-title").textContent = S.crimeLegendTitle(years);
   const item = (color, opacity, text) => {
     const li = document.createElement("li");
     const box = document.createElement("span");
@@ -701,7 +701,7 @@ async function updateCrime() {
     say(S.crimeLoading);
     const ix = await crime.index();
     if (seq !== crimeSeq) return;
-    fillCrimeLegend(ix.year);
+    fillCrimeLegend(crimeYears(ix));
     if (view.map.getZoom() < CRIME_MIN_ZOOM) { view.setCrime(null); say(S.crimeZoomHint); return; }
     const b = view.map.getBounds();
     const towns = await crime.towns(crimeTiles(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()));
@@ -720,8 +720,8 @@ async function updateCrime() {
 function crimeLines(ix, t) {
   if (!t) return [S.crimeNowhere];
   const pref = ix.prefs[t.pref];
-  if (!t.counts) return [t.city, S.crimeNoData(pref, ix.year)];
-  const out = [S.crimeTown(t), S.crimeTotal(ix.year, t.total)];
+  if (!t.counts) return [t.city, S.crimeNoData(pref, crimeYear(ix, t.pref))];
+  const out = [S.crimeTown(t), S.crimeTotal(crimeYear(ix, t.pref), t.total)];
   if (t.total) {
     out.push(S.crimeBreakdown(t.counts.map((n, i) => [S.crimeKinds[i], n]).filter(([, n]) => n)));
     if (t.total > CRIME_FEW) out.push(S.crimeDensity(t.total / t.km2));

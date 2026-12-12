@@ -11,7 +11,7 @@
 
 ## `crime.json`（中身が変わる。キャッシュしない）
 
-`formatVersion`、`version`（14 桁。置き場所の名前）、`year`、`source`、`prefs`（番号 → 都道府県名）、`noData`（データの無い都道府県の番号）、`unpublished`（`[都道府県, 手口の番号]`。ファイルが見当たらず、0 件かどうか確認できないもの）、`total`・`unplaced`（件数と、町を特定できない件数）、`tiles`（ある区画の番号）。
+`formatVersion`、`version`（14 桁。置き場所の名前）、`year`（多くの都道府県の件数の年）、`years`（`year` と違う年の都道府県だけ。番号 → 年）、`byPref`（番号 → [件数, 町を特定できない件数]。自動更新の検査に使う）、`source`、`prefs`（番号 → 都道府県名）、`noData`（データの無い都道府県の番号）、`unpublished`（`[都道府県, 手口の番号]`。ファイルが見当たらず、0 件かどうか確認できないもの）、`total`・`unplaced`（件数と、町を特定できない件数）、`tiles`（ある区画の番号）。
 
 ## `crime/<version>/<区画>.json.gz`
 
