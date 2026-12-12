@@ -52,4 +52,4 @@ cat > "$PLIST" <<P
 P
 plutil -lint "$PLIST"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "登録した: $LABEL（毎月 5 日 2:30）。すぐ動かすには launchctl kickstart gui/$(id -u)/$LABEL"
+echo "登録した: ${LABEL}（毎月 5 日 2:30）。すぐ動かすには launchctl kickstart gui/$(id -u)/$LABEL"
