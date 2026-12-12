@@ -5,6 +5,8 @@ import { enableTapZoom } from "./tapzoom.js";
 
 const L = globalThis.L;
 const GSI_STD = "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png";
+// 検索・現在地で地点を決めたときの拡大（目盛りが約 500 m。負傷事故の点も出る広さ）。もっと拡大してあればそのまま
+const POINT_ZOOM = 14;
 const STYLE = {
   shortest: { color: "#3c3c3c", weight: 4, opacity: 1, dashArray: "10 8", lineCap: "butt" },
   safer: { color: "#137333", weight: 9, opacity: 0.85 },
@@ -105,7 +107,7 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       const top = topInset ? topInset() : 0;
       map.fitBounds(b, { paddingTopLeft: [24, top + 16], paddingBottomRight: [24, 24], maxZoom: 17 });
     },
-    focus(p) { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15)); },
+    focus(p) { map.setView([p.lat, p.lon], Math.max(map.getZoom(), POINT_ZOOM)); },
     // 「地図で選ぶ」の間は事故の点がタップを取らないようにする（canvas は options.interactive を見る）
     setAccidentsInteractive(on) {
       accidentsInteractive = on;
