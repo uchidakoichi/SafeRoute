@@ -115,7 +115,7 @@ export const S = {
   // 避けるルートの上の注意地点
   spotsHeading: (same, n) => `${same ? "ルート" : "避けるルート"}の注意地点（${n}か所）`,
   spotsHelp: "過去に事故が起きた所を、通る順に並べています。押すと地図がそこへ寄ります。",
-  spotsTop: (shown) => `事故の多い${shown}か所を選んで、通る順に並べています（死亡事故は3件分に数えます）。押すと地図がそこへ寄ります。`,
+  spotsTop: (shown) => `事故の多い${shown}か所を選んで、通る順に並べています。押すと地図がそこへ寄ります。`,
   spotsMore: (rest) => `残りの${rest}か所も出す`,
   spotsNone: "選んだ条件の事故は、このルートの道から約20m以内には記録がありません。",
   spotsCaution: "「歩行者2」などは、その人が関わった事故の件数です（1件を両方に数えることがあります）。一覧に無い所が安全という意味ではありません。",
@@ -214,6 +214,7 @@ export const S = {
   helpLink: "使い方",
   homeScreenLink: "ホーム画面に追加して使う",
   guideLink: "考え方と計算方法",
+  privacyLink: "プライバシーポリシー",
   aboutHelp: "使い方・よくある質問（ヘルプ）",
   feedbackHeading: "ご意見・不具合の報告",
   feedbackX: "X（旧Twitter）のダイレクトメッセージ: @uchidakoichi",

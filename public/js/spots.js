@@ -1,5 +1,5 @@
 // ルート上の注意地点（過去の事故が起きた所を、通る順にまとめたもの）。DOM に触れない。
-import { SEVERITY_WEIGHT, SPOT_GAP_M, SPOT_MAX_M, ALL_CONDITIONS } from "./config.js";
+import { SPOT_GAP_M, SPOT_MAX_M, ALL_CONDITIONS } from "./config.js";
 import { accidentFilter } from "./filter.js";
 import { haversineM } from "./geo.js";
 
@@ -23,7 +23,7 @@ function project(G, k0, k1, lat, lon) {
 
 // 注意地点の並び（通る順）。数える事故はルートの件数（router.js の makeRoute）と同じで、合計も同じになる。
 // 各地点: fromM・toM（出発からの道のり）、count・fatal（件数）、kinds（歩行者・自転車・車が関わった件数）、
-//   lat・lon・radiusM（事故をすべて囲む円）、weight（事故の重みの合計）
+//   lat・lon・radiusM（事故をすべて囲む円）
 export function routeSpots(graph, route, categories, conditions = ALL_CONDITIONS) {
   const { len, acc, accStart, geomStart } = graph.edge;
   const matches = accidentFilter(categories, conditions);
@@ -56,14 +56,13 @@ export function routeSpots(graph, route, categories, conditions = ALL_CONDITIONS
       count: as.length, fatal: as.filter((a) => a[4] === 1).length,
       kinds: [1, 2, 4].map((b) => as.filter((a) => a[3] & b).length),
       lat, lon, radiusM: Math.max(...as.map((a) => haversineM(lat, lon, a[0], a[1]))),
-      weight: as.reduce((s, a) => s + (SEVERITY_WEIGHT[a[4]] || 0), 0),
     };
   });
 }
 
-// 事故の多い（重みの大きい）順に max か所を選び、通る順のまま返す。同じ重みは手前を先に
+// 事故の件数の多い順に max か所を選び、通る順のまま返す。同じ件数なら死亡事故の多い所、それも同じなら手前を先に
 export function topSpots(spots, max) {
   if (spots.length <= max) return spots;
-  const keep = new Set(spots.map((s, i) => [s.weight, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, max).map((x) => x[1]));
+  const keep = new Set(spots.map((s, i) => [s.count, s.fatal, i]).sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2] - b[2]).slice(0, max).map((x) => x[2]));
   return spots.filter((_, i) => keep.has(i));
 }

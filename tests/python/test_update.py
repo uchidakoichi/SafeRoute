@@ -244,6 +244,17 @@ class UpdateTest(unittest.TestCase):
         up.notify("別の題", "x", runner)
         self.assertEqual(calls[-1][:3], ["gh", "issue", "create"])
 
+    def test_public_text_has_no_command_output(self):
+        told = []
+        with self.assertRaises(up.Failed) as c:
+            up.run(["sh", "-c", "echo secret-output; exit 3"])
+        self.assertNotIn("\nsecret-output", str(c.exception))
+        self.assertIn("3", str(c.exception))
+        u = mock.Mock()
+        u.mesh.side_effect = ValueError("secret-value")
+        self.assertEqual(up.step(u, "mesh", lambda t, b: told.append(t + b), True), 1)
+        self.assertNotIn("secret-value", told[0])
+
     def test_lock(self):
         p = os.path.join(self.work, "auto", "lock")
         self.assertTrue(up.lock(p))

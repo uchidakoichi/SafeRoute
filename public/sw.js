@@ -5,7 +5,7 @@
 
 const VERSION = "1.15.0";
 const SHELL_FILES = [
-  "./", "help.html", "guide.html", "changelog.txt", "manifest.webmanifest",
+  "./", "help.html", "guide.html", "privacy.html", "changelog.txt", "manifest.webmanifest",
   "css/app.css", "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js",
   "js/address.js", "js/app.js", "js/config.js", "js/crime.js", "js/data.js", "js/details.js", "js/facts.js", "js/fatal.js", "js/filter.js",
   "js/geo.js", "js/gmaps.js", "js/map.js", "js/mesh.js", "js/meshstore.js", "js/offline.js", "js/places.js",

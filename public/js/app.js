@@ -114,6 +114,7 @@ function fillText() {
   $("#acc-detail-title").textContent = S.detailTitle;
   $("#acc-detail-note").textContent = S.detailNote;
   $("#acc-detail-close").textContent = S.detailClose;
+  $("#acc-detail-x").setAttribute("aria-label", S.detailClose);
   $("#safety-legend").textContent = S.safetyLegend;
   $("#safety-min-label").textContent = S.safetyMin;
   $("#safety-max-label").textContent = S.safetyMax;
@@ -151,6 +152,8 @@ function fillText() {
   $("#version").textContent = S.versionLabel(VERSION);
   $("#about-open").textContent = S.aboutOpen;
   $("#help-link").textContent = S.helpLink;
+  $("#privacy-link").textContent = S.privacyLink;
+  $("#about-privacy").textContent = S.privacyLink;
   $("#home-link").textContent = S.homeScreenLink;
   $("#guide-link").textContent = S.guideLink;
   $("#about-title").textContent = S.aboutTitle;

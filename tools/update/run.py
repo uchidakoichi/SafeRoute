@@ -73,7 +73,8 @@ def write_json(path, obj):
 
 
 def run(cmd, env=None, timeout=6 * 3600):
-    """動かして出力を返す（記録にも出す）。失敗なら Failed（最後の数行を付ける）。"""
+    """動かして出力を返す（記録にも出す）。失敗なら Failed。
+    出力は誰でも読める Issue に載せない（ログインの情報などが混ざりうる）ので、Failed には付けない。"""
     say("$ " + " ".join(cmd))
     p = subprocess.Popen(cmd, cwd=REPO, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -85,7 +86,7 @@ def run(cmd, env=None, timeout=6 * 3600):
             p.kill()
             raise Failed("時間切れ: %s" % " ".join(cmd))
     if p.wait():
-        raise Failed("%s が終了コード %d で止まりました\n%s" % (" ".join(cmd[:6]), p.returncode, "".join(lines[-8:])))
+        raise Failed("%s が終了コード %d で止まりました" % (" ".join(cmd[:6]), p.returncode))
     return "".join(lines)
 
 
@@ -244,7 +245,8 @@ class Update:
                 b = f.read()
             got = crime_find.classify(b)
             if not got or got[0] not in PREFS:
-                self.notes.append(("inbox のファイルを読めません", "`%s` は犯罪オープンデータの形ではありません。" % os.path.basename(path)))
+                self.notes.append(("inbox のファイルを読めません", "犯罪オープンデータの形ではないファイルがあります（名前は手元の記録に）。"))
+                say("inbox の読めないファイル: %s" % os.path.basename(path))
                 continue
             name, kind, year = got[:3]
             self.put_crime(pending, PREFS.index(name) + 1, year, kind, os.path.basename(path), b)
@@ -386,7 +388,7 @@ def notify(title, body, runner=subprocess.run):
     script = 'on run a\ndisplay notification (item 2 of a) with title (item 1 of a)\nend run'
     cmds = [["osascript", "-e", script, "安全ナビ", title]]
     old = open_issues(runner).get(title)
-    body += "\n\n（%s、自動更新が書きました。仕組みは docs/自動更新.md）" % datetime.date.today().isoformat()
+    body += "\n\n（%s、自動更新が書きました。くわしい記録はこの Mac の ~/Library/Logs/anzennavi-update/。仕組みは docs/自動更新.md）" % datetime.date.today().isoformat()
     cmds.append(["gh", "issue", "comment", str(old), "-R", GITHUB, "--body", body] if old else
                 ["gh", "issue", "create", "-R", GITHUB, "--title", title, "--body", body])
     for c in cmds:
@@ -482,8 +484,9 @@ def step(u, part, tell, quiet):
     except Failed as e:
         tell(fail_title(part), "いま公開しているデータはそのままです。\n\n%s" % e)
         return 1
-    except Exception:
-        tell(fail_title(part), "いま公開しているデータはそのままです。\n\n```\n%s```" % traceback.format_exc())
+    except Exception as e:
+        say(traceback.format_exc())
+        tell(fail_title(part), "いま公開しているデータはそのままです。\n\n予期しないエラー: %s" % type(e).__name__)
         return 1
     if not quiet:
         resolve(part)
