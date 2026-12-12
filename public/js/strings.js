@@ -103,6 +103,26 @@ export const S = {
   summaryShortestLine: "灰色の破線",
   summarySaferLine: "緑の実線",
   summaryRoute: (km, min, n, f) => `${km}・${min}・事故${n}件（死亡${f}）`,
+  // 最短との差。分は、上の 2 行に出した分どうしの引き算と合わせる
+  summaryDiff: "差",
+  summaryDiffText: (a, b) => {
+    const min = (s) => Math.max(1, Math.round(s / 60));
+    const d = min(b.timeS) - min(a.timeS);
+    const n = b.accidentCount - a.accidentCount;
+    const time = d > 0 ? `+${d < 60 ? `${d}分` : `${Math.floor(d / 60)}時間${d % 60}分`}` : "+1分未満";
+    return `${time}（約${(b.timeS / a.timeS).toFixed(2)}倍）・事故${n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "±0"}件`;
+  },
+  // 避けるルートの上の注意地点
+  spotsHeading: (same, n) => `${same ? "ルート" : "避けるルート"}の注意地点（${n}か所）`,
+  spotsHelp: "過去に事故が起きた所を、通る順に並べています。押すと地図がそこへ寄ります。",
+  spotsTop: (shown) => `事故の多い${shown}か所を選んで、通る順に並べています（死亡事故は3件分に数えます）。押すと地図がそこへ寄ります。`,
+  spotsMore: (rest) => `残りの${rest}か所も出す`,
+  spotsNone: "選んだ条件の事故は、このルートの道から約20m以内には記録がありません。",
+  spotsCaution: "「歩行者2」などは、その人が関わった事故の件数です（1件を両方に数えることがあります）。一覧に無い所が安全という意味ではありません。",
+  spotWhere: (m) => (m < 50 ? "出発してすぐ" : `出発から約${S.km(m)}`),
+  spotWhat: (s) => `事故${s.count}件${s.fatal ? `（死亡${s.fatal}）` : ""}`,
+  spotKinds: (kinds) => [1, 2, 4].map((b, i) => [S.kindNames[b], kinds[i]]).filter(([, n]) => n).map(([k, n]) => `${k}${n}`).join("、"),
+
   accidentsNote: "事故の件数は、ルートの道から約20m以内で起きた、選んだ種類・時間帯・曜日・天候の事故です（どれかを1つも選んでいないときはすべての事故）。",
   km: (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`),
   minutes: (s) => {
@@ -149,11 +169,14 @@ export const S = {
   markerTo: "目的",
 
   loadingData: "データを確かめています…",
-  dataLoadFailed: "データを読み込めませんでした。通信の状態を確かめて、ページを読み込み直してください。ルートは探せません。",
+  dataLoadFailed: "データを読み込めませんでした。通信の状態を確かめて、ページを読み込み直してください。通信の無い所では、前に使った範囲だけ探せます。",
   dataFormatUnsupported: "データの形式がこのアプリの版と合いません。ページを読み込み直してください。ルートは探せません。",
   dataCorrupt: "データが壊れているため読み込めませんでした。ルートは探せません。",
   unexpectedError: "思わぬエラーが起きました。ページを読み込み直してください。続くときは、ブラウザのコンソールの内容を添えて知らせてください。",
   closeError: "閉じる",
+  updateReady: "新しい版の用意ができました。更新すると、いまの出発地・目的地は消えます。",
+  updateApply: "更新する",
+  updateApplying: "更新しています…",
   settingsNotSaved: "設定をこのブラウザに保存できませんでした（次回は既定に戻ります）。",
 
   attrGsi: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a>',
@@ -183,6 +206,8 @@ export const S = {
   aboutBuiltAt: "データの作成日",
   aboutOsm: "道路データ（OpenStreetMap）の時点",
   aboutGeo: "現在地の利用",
+  aboutOffline: "読んだデータを端末に残す",
+  offlineStatus: { on: "使っています", off: "まだ使っていません（次に開いたときから使います）", unsupported: "このブラウザでは使えません" },
   aboutDataUnknown: "データを読み込めていません",
   geoStatus: {
     unsupported: "このブラウザでは使えません",

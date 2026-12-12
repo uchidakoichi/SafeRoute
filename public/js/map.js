@@ -7,11 +7,14 @@ const L = globalThis.L;
 const GSI_STD = "https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png";
 // 検索・現在地で地点を決めたときの拡大（目盛りが約 500 m。負傷事故の点も出る広さ）。もっと拡大してあればそのまま
 const POINT_ZOOM = 14;
+// 注意地点の一覧から選んだときの拡大（交差点の形と事故の点が見分けられる広さ）。もっと拡大してあればそのまま
+const SPOT_ZOOM = 17;
 const STYLE = {
   shortest: { color: "#3c3c3c", weight: 4, opacity: 1, dashArray: "10 8", lineCap: "butt" },
   safer: { color: "#137333", weight: 9, opacity: 0.85 },
   casing: { color: "#ffffff", weight: 12, opacity: 0.8 },
   fatal: { radius: 6, color: "#7a0010", weight: 1, fillColor: "#d50000", fillOpacity: 0.9 },
+  spot: { color: "#1a56db", weight: 4, opacity: 0.9, fill: false },
   injury: { radius: 4, color: "#8a4b00", weight: 1, fillColor: "#ff9800", fillOpacity: 0.75 },
 };
 
@@ -53,6 +56,7 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
 
   const routeLayer = L.layerGroup().addTo(map);
   const pointLayer = L.layerGroup().addTo(map);
+  const spotLayer = L.layerGroup().addTo(map);
   // tolerance: 事故の点の周り 10 px まで押したことにする（小さい点を指で押しやすく）
   const renderer = L.canvas({ padding: 0.5, tolerance: 10 });
   // 事故の点: 事故の番号 → 印。見えている区画の分だけ足す
@@ -61,6 +65,16 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
   let accVersion = null;
   let accidentsInteractive = true;
   let popup = null; // いちばん新しい事故の吹き出し
+
+  // Leaflet は拡大・縮小の動きの途中の setView を無視するので、終わるまで待つ（待つのはいちばん新しいものだけ）
+  let zooming = false, afterZoom = null;
+  map.on("zoomanim", () => { zooming = true; });
+  map.on("zoomend", () => {
+    zooming = false;
+    const go = afterZoom;
+    afterZoom = null;
+    if (go) go();
+  });
 
   map.on("click", (e) => onClick && onClick(e.latlng));
   const tapZoom = enableTapZoom(map, el);
@@ -91,7 +105,20 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       if (from) marker(from, S.markerFrom, "pt-from").addTo(pointLayer);
       if (to) marker(to, S.markerTo, "pt-to").addTo(pointLayer);
     },
-    clearRoutes() { routeLayer.clearLayers(); },
+    clearRoutes() { routeLayer.clearLayers(); spotLayer.clearLayers(); afterZoom = null; },
+    // 注意地点へ寄せて、事故を囲む丸を出す
+    showSpot(s) {
+      spotLayer.clearLayers();
+      L.circle([s.lat, s.lon], { ...STYLE.spot, radius: s.radiusM + 15, interactive: false }).addTo(spotLayer);
+      map.closePopup();
+      const go = () => {
+        const zoom = Math.max(map.getZoom(), SPOT_ZOOM);
+        // 上に重ねた結果の文に隠れないよう、その下の見えている所の真ん中に置く
+        const c = map.project([s.lat, s.lon], zoom).subtract([0, (topInset ? topInset() : 0) / 2]);
+        map.setView(map.unproject(c, zoom), zoom);
+      };
+      if (zooming) afterZoom = go; else go();
+    },
     // 線の座標（[[lat, lon], ...]）で描く。same なら 1 本だけ。重なる所は緑の上に灰の破線が乗る
     showRoutes(shortLL, saferLL, same) {
       routeLayer.clearLayers();

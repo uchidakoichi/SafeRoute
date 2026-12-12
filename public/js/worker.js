@@ -7,6 +7,7 @@ import { MeshStore, DataVersionChanged } from "./meshstore.js";
 import { planRoutes, sameRoute } from "./router.js";
 import { routeLatLngs } from "./geo.js";
 import { routeWaypoints } from "./gmaps.js";
+import { routeSpots } from "./spots.js";
 
 const store = new MeshStore();
 
@@ -33,6 +34,8 @@ async function plan(req) {
     safer: plain(same ? r.shortest : r.safer, same ? shortLL : routeLatLngs(g, r.safer)),
     // Google マップに渡す経由地（車だけ）
     waypoints: req.mode === "car" ? routeWaypoints(g, r.safer, r.shortest) : [],
+    // 避けるルートの上の注意地点（通る順）
+    spots: routeSpots(g, same ? r.shortest : r.safer, req.categories, req.conditions),
     detourCapped: r.detourCapped,
     saferTooFar: !!r.saferTooFar,
     safetyUsed: r.safetyUsed,

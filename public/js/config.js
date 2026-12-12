@@ -53,3 +53,8 @@ export const FATAL_MIN_ZOOM = 12;
 export const ACCIDENT_MAX_MESHES = 12;
 // 初めて開いたときの地図（日本全体）
 export const DEFAULT_VIEW = { lat: 36.5, lon: 138.0, zoom: 5 };
+// ルート上の注意地点（spots.js）。道のりで SPOT_GAP_M 以内に続く事故を 1 か所にまとめ、1 か所は SPOT_MAX_M までにする。
+// 一覧には、はじめ SPOT_LIST_MAX か所だけ出す。自主基準
+export const SPOT_GAP_M = 30;
+export const SPOT_MAX_M = 100;
+export const SPOT_LIST_MAX = 10;
