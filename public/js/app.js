@@ -123,7 +123,7 @@ function fillText() {
   $("#search-note").textContent = S.searchNote;
   $("#swap").textContent = S.swap;
   $("#find").textContent = S.findRoute;
-  $("#acc-toggle-label").textContent = S.accidentToggle;
+  $("#acc-heading").textContent = S.accidentHeading;
   $("#legend-fatal").textContent = S.accidentLegendFatal;
   $("#legend-injury").textContent = S.accidentLegendInjury;
   $("#sources-heading").textContent = S.sourcesHeading;
@@ -538,10 +538,11 @@ function showResult(r) {
 let accSeq = 0;
 
 async function updateAccidents() {
-  const on = $("#acc-toggle").checked;
+  // 死亡・負傷のチェックで選ぶ（事故の a[4]: 1 死亡、2 負傷）。両方外すと何も読まず、何も出さない
+  const sevOn = { 1: $("#acc-fatal").checked, 2: $("#acc-injury").checked };
   const hint = $("#acc-hint");
   const seq = ++accSeq;
-  if (!on || !state.ready) { view.showAccidentLayer(false); hint.hidden = true; return; }
+  if (!(sevOn[1] || sevOn[2]) || !state.ready) { view.showAccidentLayer(false); hint.hidden = true; return; }
   if (!view.canShowAccidents()) {
     view.showAccidentLayer(false);
     hint.textContent = S.accidentZoomHint;
@@ -563,8 +564,6 @@ async function updateAccidents() {
     state.accVersion = res.dataVersion;
     // 地図の点は時間帯・天候で絞る（種類では絞らない。どの種類の事故も見られるように）
     const cond = state.settings.conditions;
-    // 死亡・負傷は「事故の地点を表示する」の下のチェックで選ぶ（a[4]: 1 死亡、2 負傷）
-    const sevOn = { 1: $("#acc-fatal").checked, 2: $("#acc-injury").checked };
     view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && condMatches(a[6], cond)), res.dataVersion);
     view.showAccidentLayer(true);
     hint.hidden = true;
@@ -666,12 +665,7 @@ async function start() {
   $("#about-open").addEventListener("click", openAbout);
   $("#about-changelog").addEventListener("toggle", (e) => { if (e.target.open) loadChangelog(); });
   $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
-  $("#acc-toggle").addEventListener("change", (e) => {
-    $("#acc-legend").hidden = !e.target.checked;
-    updateAccidents();
-  });
   for (const id of ["#acc-fatal", "#acc-injury"]) $(id).addEventListener("change", updateAccidents);
-  $("#acc-toggle").disabled = true;
   setStatus(S.loadingData);
   try {
     state.meta = await ask({ type: "init" });
@@ -683,7 +677,6 @@ async function start() {
   }
   state.ready = true;
   $("#notice").textContent = S.notice(state.meta.years);
-  $("#acc-toggle").disabled = false;
   setStatus("");
   updateAccidents();
   if (state.points.from && state.points.to) runSearch();

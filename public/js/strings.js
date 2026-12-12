@@ -104,7 +104,7 @@ export const S = {
     return m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60}分`;
   },
 
-  accidentToggle: "事故の地点を表示する",
+  accidentHeading: "地図に出す事故の地点",
   accidentZoomHint: "事故の地点は、地図を拡大すると出ます（さらに拡大してください）。",
   accidentLoading: "事故の地点を読み込んでいます…",
   accidentTooWide: "表示している範囲が広すぎます。地図を拡大してください。",
