@@ -18,7 +18,7 @@ test("spots are in travel order, merge close accidents and count each accident o
   // 2 は両方の辺に結び付く（境の交差点）
   const g = graph([acc(800), acc(820, 1, 3), acc(1112), acc(1500, 2, 4)], [[0, 1, 2], [2, 3]]);
   const s = routeSpots(g, { edges: [0, 1], dirs: [1, 1] }, 7);
-  assert.deepEqual(s.map((x) => [x.count, x.fatal, x.weight]), [[2, 1, 4], [1, 0, 1], [1, 0, 1]]);
+  assert.deepEqual(s.map((x) => [x.count, x.fatal]), [[2, 1], [1, 0], [1, 0]]);
   assert.deepEqual(s[0].kinds, [2, 1, 0]);
   [800, 1112, 1500].forEach((m, i) => near(s[i].fromM, m));
   near(s[0].toM, 820); near(s[0].lon * 111195, 810); near(s[0].radiusM, 10);
@@ -39,9 +39,10 @@ test("a long chain of accidents is cut, and other kinds are not counted", () => 
   assert.deepEqual(routeSpots(g, { edges: [], dirs: [] }, 1), []);
 });
 
-test("topSpots keeps the heaviest in travel order", () => {
-  const sp = [1, 5, 1, 3, 1].map((weight, i) => ({ weight, i }));
-  assert.deepEqual(topSpots(sp, 3).map((s) => s.i), [0, 1, 3]);
+test("topSpots keeps the most accidents in travel order; a fatal one counts as one", () => {
+  const sp = [[1, 0], [5, 0], [1, 1], [3, 0], [2, 0]].map(([count, fatal], i) => ({ count, fatal, i }));
+  assert.deepEqual(topSpots(sp, 3).map((s) => s.i), [1, 3, 4]);
+  assert.deepEqual(topSpots(sp, 4).map((s) => s.i), [1, 2, 3, 4]);
   assert.equal(topSpots(sp, 5), sp);
 });
 

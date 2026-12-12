@@ -207,7 +207,10 @@
   <form method="dialog"><button id="about-close" class="primary"></button></form>
 </dialog>
 <dialog id="acc-detail" aria-labelledby="acc-detail-title">
-  <h2 id="acc-detail-title"></h2>
+  <form method="dialog" class="dialog-head">
+    <h2 id="acc-detail-title"></h2>
+    <button id="acc-detail-x" class="dialog-x"><span aria-hidden="true">✕</span></button>
+  </form>
   <p id="acc-detail-status" role="status"></p>
   <div id="acc-detail-body"></div>
   <p id="acc-detail-note" class="help"></p>
