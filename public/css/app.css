@@ -294,7 +294,7 @@ body.picking #map { cursor: crosshair; }
 
 /* 広い画面: 左に入力、右に地図 */
 @media (min-width: 900px) {
-  .app { display: grid; grid-template-columns: minmax(22rem, 28rem) 1fr; grid-template-rows: auto auto 1fr; height: 100vh; }
+  .app { display: grid; grid-template-columns: minmax(22rem, 28rem) 1fr; grid-template-rows: auto auto 1fr; height: 100vh; height: 100dvh; min-height: 0; } /* iPad の vh は上のバーを除かず、地図の下端（縮尺・出典）が画面の外に出る */
   .top, .sticky-top { grid-column: 1 / -1; }
   .sticky-top { position: static; }
   .panel { overflow-y: auto; border-right: 1px solid var(--line); }
