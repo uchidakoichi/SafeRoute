@@ -37,6 +37,8 @@ test("decodes a mesh written by the Python encoder", () => {
   // 時間帯・天候の印（昼・晴 / 夜・雪）と時刻
   assert.deepEqual([...m.accCond], [1 | 8, 4 | 128]);
   assert.deepEqual([...m.accHour], [7, 23]);
+  // 曜日・祝日の印（火 / 金で祝日）
+  assert.deepEqual([...m.accDay], [2, 16 | 128]);
   assert.deepEqual([...m.turnBans], [5 * 4096, 5 * 4096 + 1]);
 });
 
@@ -99,7 +101,7 @@ test("rejects a mesh code that does not match the requested one", () => {
 });
 
 const index = () => ({
-  formatVersion: 3, dataVersion: "20261208034827", builtAt: "2026-12-08T03:48:27Z", osmTimestamp: "",
+  formatVersion: 4, dataVersion: "20261208034827", builtAt: "2026-12-08T03:48:27Z", osmTimestamp: "",
   years: [2019, 2025], sources: ["x"], snapMinComponent: 5000, maxCarKmh: 100, meshes: { "533946": 1234 },
 });
 

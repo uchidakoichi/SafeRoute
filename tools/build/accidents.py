@@ -23,8 +23,10 @@ COL_PREF = "都道府県コード"
 COL_HOUR = "発生日時　　時"
 COL_DAYNIGHT = "昼夜"
 COL_WEATHER = "天候"
+COL_WEEKDAY = "曜日(発生年月日)"
+COL_HOLIDAY = "祝日(発生年月日)"
 
-# 絞り込みの印（区画ファイルの accCond。docs/data-format-v3.md）。
+# 絞り込みの印（区画ファイルの accCond。docs/data-format-v4.md）。
 # 時間帯は本票の「昼夜」コード（コード表 2025）をそのまま 3 つにまとめる（まとめ方は自主基準。README）:
 #   1 = 昼（12 昼－昼）、2 = 明け方・夕方（11 昼－明・13 昼－暮・21 夜－暮・23 夜－明。日の出・日の入りの前後 1 時間）、
 #   4 = 夜（22 夜－夜）
@@ -41,6 +43,17 @@ def cond_bits(daynight, weather):
     if w in ("1", "2", "3", "4", "5"):
         b |= 1 << (WEATHER_SHIFT + int(w) - 1)
     return b
+
+
+def day_bits(weekday, holiday):
+    """本票の「曜日」「祝日」の値 → accDay の印。
+
+    曜日（コード表 2025: 1 日・2 月〜7 土）は 1 = 月、2 = 火、4 = 水、8 = 木、16 = 金、32 = 土、64 = 日。
+    祝日が 1（当日）なら 128 も立てる（曜日も残す）。分からない値は印を立てない。
+    """
+    w = weekday.strip()
+    b = 1 << ((int(w) + 5) % 7) if w in ("1", "2", "3", "4", "5", "6", "7") else 0
+    return b | 128 if holiday.strip() == "1" else b
 
 
 def hour_value(v):
@@ -110,8 +123,9 @@ def scan_accidents(path, select, stats=None, year=None):
         for n in need:
             if n not in idx:
                 raise ValueError("見出しに列がありません: %r" % n)
-        # 時刻・昼夜・天候は絞り込みと吹き出しに使う。無い CSV（テスト用の小さなもの）では「分からない」にする
+        # 時刻・昼夜・天候・曜日・祝日は絞り込みと吹き出しに使う。無い CSV（テスト用の小さなもの）では「分からない」にする
         ih, idn, iw = idx.get(COL_HOUR), idx.get(COL_DAYNIGHT), idx.get(COL_WEATHER)
+        iwd, iho = idx.get(COL_WEEKDAY), idx.get(COL_HOLIDAY)
         for row in reader:
             if not row:
                 continue
@@ -134,6 +148,7 @@ def scan_accidents(path, select, stats=None, year=None):
                 "pref": row[idx[COL_PREF]].strip(),  # 警察の都道府県コード（神奈川 45 など。JIS とは違う）
                 "cond": cond_bits(row[idn] if idn is not None else "", row[iw] if iw is not None else ""),
                 "hour": hour_value(row[ih]) if ih is not None else 255,
+                "day": day_bits(row[iwd] if iwd is not None else "", row[iho] if iho is not None else ""),
             }
             if year is not None:
                 if stats["rows"] >= ROWS_PER_YEAR:

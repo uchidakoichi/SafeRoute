@@ -1,13 +1,13 @@
-// 移動手段・事故の種類・時間帯と天候・安全重視度・遠回りの上限をブラウザに覚える（localStorage）
-import { DEFAULT_CATEGORIES, SAFETY_STEPS, DEFAULT_SAFETY, DEFAULT_VIEW, DETOUR_STEPS, MAX_DETOUR, ALL_CONDITIONS }
+// 移動手段・事故の種類・時間帯と天候・曜日・安全重視度・遠回りの上限をブラウザに覚える（localStorage）
+import { DEFAULT_CATEGORIES, SAFETY_STEPS, DEFAULT_SAFETY, DEFAULT_VIEW, DETOUR_STEPS, MAX_DETOUR, ALL_DAYS }
   from "./config.js";
-import { isConditions } from "./filter.js";
 
 export const SETTINGS_KEY = "saferoute.settings.v1";
 const DEFAULT_MODE = "foot";
 
 const isMode = (m) => typeof m === "string" && Object.prototype.hasOwnProperty.call(DEFAULT_CATEGORIES, m);
 const isCategories = (c) => Number.isInteger(c) && c >= 0 && c <= 7;
+const isByte = (c) => Number.isInteger(c) && c >= 0 && c <= 255; // 時間帯・天候の印、曜日の印
 const isSafety = (s) => Number.isInteger(s) && s >= 0 && s < SAFETY_STEPS.length;
 // 1.0 までの 3 段（弱・中・強）を、近いスライダーの段に読み替える
 const OLD_SAFETY = { weak: 1, mid: DEFAULT_SAFETY, strong: 7 };
@@ -26,7 +26,9 @@ export function normalizeSettings(raw) {
     safetyLevel: safetyOf(r.safetyLevel),
     maxDetour: DETOUR_STEPS.includes(r.maxDetour) ? r.maxDetour : MAX_DETOUR,
     // 時間帯・天候は手段を変えても残す（1.3 までの設定には無いので、すべて選んだ状態）
-    conditions: isConditions(r.conditions) ? r.conditions : ALL_CONDITIONS,
+    conditions: isByte(r.conditions) ? r.conditions : 255,
+    // 曜日は 1.9 までの設定には無いので、すべて選んだ状態
+    days: isByte(r.days) ? r.days : ALL_DAYS,
   };
 }
 

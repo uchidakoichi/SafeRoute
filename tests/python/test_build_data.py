@@ -83,7 +83,7 @@ class CliTest(unittest.TestCase):
             self.assertEqual(code, 0, out)
             with open(os.path.join(d, "index.json"), encoding="utf-8") as f:
                 index = json.load(f)
-            self.assertEqual(index["formatVersion"], 3)
+            self.assertEqual(index["formatVersion"], 4)
             self.assertRegex(index["dataVersion"], r"^\d{14}$")
             self.assertEqual(index["years"], [2019, 2025])
             self.assertEqual(index["snapMinComponent"], 2)

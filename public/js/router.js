@@ -7,6 +7,7 @@ import { meshCode, meshesAround } from "./mesh.js";
 import { DataVersionChanged } from "./meshstore.js";
 
 const MAX_HALVINGS = 6;
+const MAX_WEIGHT_SETS = 4; // 覚えておく辺の重みの組の数（端末のメモリを食わないように）
 // 手段ごとの [from→to に要る印, to→from に要る印]
 const DIR_FLAGS = {
   foot: [FLAG.FOOT, FLAG.FOOT],
@@ -31,7 +32,7 @@ function baseCost(graph, mode, e) {
   return kmh > 0 ? graph.edge.len[e] / (kmh / 3.6) : Infinity;
 }
 
-// 辺に結び付く事故のうち、種類（categories）と時間帯・天候（conditions、filter.js）に合うものの重みの合計
+// 辺に結び付く事故のうち、種類（categories）と時間帯・天候・曜日（conditions、filter.js）に合うものの重みの合計
 export function edgeWeight(graph, e, categories, conditions = ALL_CONDITIONS) {
   const { acc, accStart } = graph.edge;
   let w = 0;
@@ -42,16 +43,18 @@ export function edgeWeight(graph, e, categories, conditions = ALL_CONDITIONS) {
   return w;
 }
 
-// 種類・時間帯・天候ごとの辺の重みを覚えておく（道路網が伸びたら広げる。-1 は未計算）
+// 種類・時間帯・天候・曜日ごとの辺の重みを覚えておく（道路網が伸びたら広げる。-1 は未計算）
 function weightFn(graph, categories, conditions) {
   const c = cache(graph);
-  const key = categories * 256 + conditions;
+  const key = categories * (ALL_CONDITIONS + 1) + conditions;
   return (e) => {
     let w = c.weights.get(key);
     if (!w || w.length <= e) {
       const nw = new Float64Array(Math.max(graph.edge.id.length, e + 1)).fill(-1);
       if (w) nw.set(w);
       c.weights.set(key, (w = nw));
+      // 条件の組み合わせは多いので、新しいものだけ残す（古い条件に戻したら数え直すだけで、結果は変わらない）
+      if (c.weights.size > MAX_WEIGHT_SETS) c.weights.delete(c.weights.keys().next().value);
     }
     if (w[e] < 0) w[e] = edgeWeight(graph, e, categories, conditions);
     return w[e];
@@ -99,7 +102,7 @@ class Heap {
   }
 }
 
-// 事故の件数は、選んだ種類・時間帯・天候に合うもの（accidentFilter。地図の点と同じ）
+// 事故の件数は、選んだ種類・時間帯・天候・曜日に合うもの（accidentFilter。地図の点と同じ）
 function makeRoute(graph, mode, states, categories, conditions = ALL_CONDITIONS) {
   const { len, acc, accStart } = graph.edge;
   const edges = [], dirs = [];

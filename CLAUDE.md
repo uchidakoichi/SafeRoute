@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DIR] [--refresh] [--places-only]
-                                                 # 区画データ（formatVersion 3、区画は gzip の .bin.gz）と事故の詳細（d/・codes.json）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票・補充票・高速票の CSV は <作業の場所>/raw/npa/、コード表は raw/npa/doc/。--refresh は取り直す、--places-only は places.json.gz だけ）
+                                                 # 区画データ（formatVersion 4、区画は gzip の .bin.gz）と事故の詳細（d/・codes.json）を <作業の場所>/data/ に作る（既定の PBF は <作業の場所>/raw/osm/kanto-latest.osm.pbf、本票・補充票・高速票の CSV は <作業の場所>/raw/npa/、コード表は raw/npa/doc/。--refresh は取り直す、--places-only は places.json.gz だけ）
                                                  # 作業の場所 = 環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる
 uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.05] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
@@ -25,7 +25,7 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 
 ## データの流れ
 
-警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`components.py` 寄せる先の成分の番号、`regions.py` 地域ごとの途中のファイルと全体の工程、`build_data.py` 入口）→ `<作業の場所>/data/`（既定 `/Volumes/4TB/SafeRoute/data/`。リポジトリの外）の `index.json` と `<dataVersion>/m/<区画コード>.bin.gz`（gzip。形式は `docs/data-format-v3.md` が正）、事故の詳しい内容 `<dataVersion>/d/<区画コード>.json.gz` とコード表 `<dataVersion>/codes.json`（`details.py`。`regions.finish` が区画を書いたあとに呼ぶ）。地名検索は `places.py` が PBF の地名・行政区域・駅・バス停・施設から `places.json.gz` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js`（検証、gzip を戻す）と `meshstore.js`（必要な区画だけ読んで道路網へ足す）→ `router.js`（DOM に触れない。辺の状態で探す A*、右左折禁止を反映。事故は種類と時間帯・天候（`filter.js`）で絞る）。この探索は `worker.js`（Worker）が持ち、`app.js` が postMessage で頼む → `map.js`（Leaflet の描画。事故の点は拡大 14 以上のとき見えている区画の分だけ）と `app.js`（画面の組み立て）。事故の点をタップすると `details.js` がその区画の詳細と `codes.json` を読み、コードを言葉に直す。データは `config.js` の `DATA_BASE` から読む（手元は `/data/`、公開先は別の Pages プロジェクト）。
+警察庁の本票 CSV（2019〜2025）と Geofabrik の PBF → `tools/build`（`pbf.py` 使うものだけに絞った `<名前>-filtered.osm.pbf` を作って読む、`accidents.py` 読み込み・分類、`osm.py` 道路網と右左折禁止、`attach.py` 事故を辺へ結び付け、`meshout.py` 区画ごとのバイナリに分ける、`components.py` 寄せる先の成分の番号、`regions.py` 地域ごとの途中のファイルと全体の工程、`build_data.py` 入口）→ `<作業の場所>/data/`（既定 `/Volumes/4TB/SafeRoute/data/`。リポジトリの外）の `index.json` と `<dataVersion>/m/<区画コード>.bin.gz`（gzip。形式は `docs/data-format-v4.md` が正）、事故の詳しい内容 `<dataVersion>/d/<区画コード>.json.gz` とコード表 `<dataVersion>/codes.json`（`details.py`。`regions.finish` が区画を書いたあとに呼ぶ）。地名検索は `places.py` が PBF の地名・行政区域・駅・バス停・施設から `places.json.gz` を作り（`--places-only` でこれだけ）、`places.js` が初回の検索で読む（formatVersion 1。形式は `public/js/data.js` の検証が正）→ `data.js`（検証、gzip を戻す）と `meshstore.js`（必要な区画だけ読んで道路網へ足す）→ `router.js`（DOM に触れない。辺の状態で探す A*、右左折禁止を反映。事故は種類と時間帯・天候・曜日（`filter.js`）で絞る）。この探索は `worker.js`（Worker）が持ち、`app.js` が postMessage で頼む → `map.js`（Leaflet の描画。事故の点は拡大 14 以上のとき見えている区画の分だけ）と `app.js`（画面の組み立て）。事故の点をタップすると `details.js` がその区画の詳細と `codes.json` を読み、コードを言葉に直す。データは `config.js` の `DATA_BASE` から読む（手元は `/data/`、公開先は別の Pages プロジェクト）。
 
 ### 地域ごとの工程（`build_data --regions` / `--all-in-pbf`。`--area` も 1 つの地域として同じ道を通る）
 

@@ -5,7 +5,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from build.accidents import (dms_to_deg, classify, read_accidents, cond_bits, hour_value,  # noqa: E402
+from build.accidents import (dms_to_deg, classify, read_accidents, cond_bits, day_bits, hour_value,  # noqa: E402
                              PEDESTRIAN, BIKE, VEHICLE)
 
 BBOX = (35.28, 139.39, 35.45, 139.54)  # 藤沢市の範囲（藤沢版の値）
@@ -51,6 +51,14 @@ class TestAccidents(unittest.TestCase):
         self.assertEqual(cond_bits("22", "5"), 4 | 128)
         self.assertEqual(cond_bits("", ""), 0)
         self.assertEqual(cond_bits("99", "9"), 0)
+
+    def test_day_bits(self):
+        # 曜日 2 月 → 1、…、7 土 → 32、1 日 → 64。祝日 1 当日 → 128 を足す（2 前日・3 その他は足さない）
+        self.assertEqual([day_bits(str(w), "3") for w in (2, 3, 4, 5, 6, 7, 1)], [1, 2, 4, 8, 16, 32, 64])
+        self.assertEqual(day_bits("6", "1"), 16 | 128)
+        self.assertEqual(day_bits("6", "2"), 16)
+        self.assertEqual(day_bits("", ""), 0)
+        self.assertEqual(day_bits("8", "0"), 0)
 
     def test_hour_value(self):
         self.assertEqual(hour_value("07"), 7)

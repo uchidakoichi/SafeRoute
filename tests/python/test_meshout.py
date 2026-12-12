@@ -136,7 +136,7 @@ class BuildMeshesTest(unittest.TestCase):
         ], bans=[(0, 1), (0, 2)])
         self.acc = [
             {"id": 2019 * 10_000_000 + 5, "lat": 35.0501, "lon": 139.0501, "yyyymm": 201905, "cats": 5,
-             "severity": 1, "cond": 4 | 32, "hour": 22},
+             "severity": 1, "cond": 4 | 32, "hour": 22, "day": 16 | 128},
             {"id": 2020 * 10_000_000 + 1, "lat": 35.1001, "lon": 139.0501, "yyyymm": 202001, "cats": 2,
              "severity": 2},
         ]
@@ -184,7 +184,7 @@ class BuildMeshesTest(unittest.TestCase):
             "id": [2019 * 10_000_000 + 5, 2020 * 10_000_000 + 1],
             "lat": [35050100, 35100100], "lon": [139050100, 139050100],
             "yyyymm": [201905, 202001], "catsSev": [5 | 1 << 4, 2 | 2 << 4],
-            "cond": [4 | 32, 0], "hour": [22, 255]})
+            "cond": [4 | 32, 0], "hour": [22, 255], "day": [16 | 128, 0]})
         self.assertEqual(meshes[B]["accidents"]["id"], [2020 * 10_000_000 + 1])
         self.assertEqual(meshes[B]["edges"]["acc"], [[0], []])
 
@@ -303,7 +303,7 @@ def tiny_mesh(n_acc=1, links=None, geom=None):
         "turnBans": [(1, 2 ** 50)],
         "accidents": {"id": list(range(2025 * 10_000_000, 2025 * 10_000_000 + n_acc)), "lat": [35050001] * n_acc,
                       "lon": [139050001] * n_acc, "yyyymm": [202512] * n_acc, "catsSev": [7 | 2 << 4] * n_acc,
-                      "cond": [1 | 8] * n_acc, "hour": [23] * n_acc},
+                      "cond": [1 | 8] * n_acc, "hour": [23] * n_acc, "day": [64] * n_acc},
     }
 
 
@@ -324,7 +324,7 @@ class EncodeTest(unittest.TestCase):
     def test_header_and_alignment(self):
         buf = encode_mesh(tiny_mesh())
         self.assertEqual(buf[:4], b"ANZM")
-        self.assertEqual(struct.unpack_from("<II", buf, 4), (3, 523940))
+        self.assertEqual(struct.unpack_from("<II", buf, 4), (4, 523940))
         counts = struct.unpack_from("<7I", buf, 12)
         self.assertEqual(counts, (2, 1, 0, 1, 1, 1, 2))
         n = struct.unpack_from("<I", buf, 40)[0]

@@ -1,4 +1,4 @@
-// データ形式 3 の読み込みと検証（形式の正は docs/data-format-v3.md）
+// データ形式 4 の読み込みと検証（形式の正は docs/data-format-v4.md）
 import { FORMAT_VERSION } from "./config.js";
 
 export class DataError extends Error {
@@ -48,7 +48,7 @@ export async function gunzipIfNeeded(buf) {
 }
 
 const HEAD_BYTES = 44;
-const SECTION_COUNT = 22;
+const SECTION_COUNT = 23;
 // 区切りの順・型・長さ（見出しの数の名前。null はバイト列）
 const SECTIONS = [
   ["nodeId", Float64Array, "nNodes"], ["nodeLat", Int32Array, "nNodes"], ["nodeLon", Int32Array, "nNodes"],
@@ -58,6 +58,7 @@ const SECTIONS = [
   ["edgeAccCount", Uint16Array, "nEdges"], ["edgeAcc", null, "nAccLinks"], ["accId", Float64Array, "nAcc"],
   ["accLat", Int32Array, "nAcc"], ["accLon", Int32Array, "nAcc"], ["accYyyymm", Uint32Array, "nAcc"],
   ["accCatsSev", Uint8Array, "nAcc"], ["accCond", Uint8Array, "nAcc"], ["accHour", Uint8Array, "nAcc"],
+  ["accDay", Uint8Array, "nAcc"],
   ["turnBans", Float64Array, "nTurnBans2"],
 ];
 const COUNTS = ["nNodes", "nEdges", "nGeomPoints", "nAcc", "nAccLinks", "nTurnBans", "accIndexBytes"];
