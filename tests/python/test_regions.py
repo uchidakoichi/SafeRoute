@@ -169,7 +169,7 @@ class RegionalBuildTest(unittest.TestCase):
         self.assertEqual(code, 0, out + err)
         index, meshes = self.meshes(d)
         self.assertEqual({region_of(c) for c in index["meshes"]}, {"5239", "5339"})
-        self.assertEqual(index["formatVersion"], 3)
+        self.assertEqual(index["formatVersion"], 4)
         self.assertEqual(index["snapMinComponent"], 3)
 
     def test_components_agree_across_regions_and_match_whole_graph(self):

@@ -1,5 +1,5 @@
 // 事故の詳細（本票・補充票・高速票のすべての列）の読み込みと、コードを言葉に直す処理。DOM に触れない。
-// 形式は docs/data-format-v3.md の「詳細ファイル」「codes.json」。事故の点をタップしたときだけ、その区画の分を読む。
+// 形式は docs/data-format-v4.md の「詳細ファイル」「codes.json」。事故の点をタップしたときだけ、その区画の分を読む。
 import { DATA_BASE } from "./config.js";
 import { DataError, gunzipIfNeeded } from "./data.js";
 

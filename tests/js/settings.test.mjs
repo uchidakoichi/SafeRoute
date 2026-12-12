@@ -7,7 +7,7 @@ function memStorage(init = {}) {
   const m = new Map(Object.entries(init));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
 }
-const DEF = { mode: "foot", categories: 1, safetyLevel: DEFAULT_SAFETY, maxDetour: 1.5, conditions: 255 };
+const DEF = { mode: "foot", categories: 1, safetyLevel: DEFAULT_SAFETY, maxDetour: 1.5, conditions: 255, days: 255 };
 
 test("settings default when empty", () => {
   assert.deepEqual(loadSettings(memStorage()), DEF);
@@ -22,7 +22,7 @@ test("unknown mode and bad values fall back", () => {
   const s = loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ mode: "plane", categories: 99, safetyLevel: "max" }) }));
   assert.deepEqual(s, DEF);
   const t = loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ mode: "car", categories: "x", safetyLevel: 2 }) }));
-  assert.deepEqual(t, { mode: "car", categories: 7, safetyLevel: 2, maxDetour: 1.5, conditions: 255 });
+  assert.deepEqual(t, { mode: "car", categories: 7, safetyLevel: 2, maxDetour: 1.5, conditions: 255, days: 255 });
   for (const bad of [-1, SAFETY_STEPS.length, 1.5, "3", null]) {
     assert.equal(loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ safetyLevel: bad }) })).safetyLevel, DEFAULT_SAFETY);
   }
@@ -44,8 +44,8 @@ test("1.0 safety levels (weak/mid/strong) are read as slider steps", () => {
 
 test("save and load round trip; categories 0 is kept", () => {
   const st = memStorage();
-  saveSettings({ mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32 }, st);
-  assert.deepEqual(loadSettings(st), { mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32 });
+  saveSettings({ mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32, days: 31 }, st);
+  assert.deepEqual(loadSettings(st), { mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32, days: 31 });
 });
 
 test("storage that throws falls back and save does not throw", () => {
@@ -56,8 +56,8 @@ test("storage that throws falls back and save does not throw", () => {
 });
 
 test("withMode resets categories and keeps time and weather", () => {
-  const s = withMode({ mode: "foot", categories: 3, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8 }, "car");
-  assert.deepEqual(s, { mode: "car", categories: 7, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8 });
+  const s = withMode({ mode: "foot", categories: 3, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8, days: 64 }, "car");
+  assert.deepEqual(s, { mode: "car", categories: 7, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8, days: 64 });
   assert.equal(withMode(s, "bike").categories, 2);
   assert.equal(withMode(s, "plane").mode, "foot");
 });
@@ -85,4 +85,12 @@ test("detour cap: only listed values are kept, others fall back to 1.5", () => {
   const d = (v) => loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ mode: "foot", categories: 1, maxDetour: v }) })).maxDetour;
   for (const v of [1.1, 1.2, 1.3, 1.5, 2, 3]) assert.equal(d(v), v);
   for (const bad of [1, 1.4, 10, "2", null, undefined]) assert.equal(d(bad), 1.5);
+});
+
+test("settings saved before 1.10 get every day selected; chosen days are kept", () => {
+  const days = (raw) => loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify(raw) })).days;
+  assert.equal(days({ mode: "foot", conditions: 4 | 32 }), 255);
+  assert.equal(days({ days: 0 }), 0);
+  assert.equal(days({ days: 128 }), 128);
+  for (const bad of [-1, 256, 1.5, "31", null]) assert.equal(days({ days: bad }), 255);
 });

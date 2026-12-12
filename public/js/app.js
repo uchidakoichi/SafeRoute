@@ -1,7 +1,7 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
+import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, DAY_SHIFT } from "./config.js";
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
 import { meshCode } from "./mesh.js";
@@ -10,8 +10,11 @@ import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
 import { createMap, visibleMeshCodes, accidentKinds } from "./map.js";
 
-// 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）
+// 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）と、曜日・祝日のチェック（区画ファイルの accDay）
 const COND_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
+const DAY_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
+// 設定の時間帯・天候と曜日を、探索と絞り込みに渡す 1 つの数にまとめる
+const conditionsOf = (s) => s.conditions | (s.days << DAY_SHIFT);
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -93,6 +96,9 @@ function fillText() {
   $("#time-legend").textContent = S.timeLegend;
   $("#weather-legend").textContent = S.weatherLegend;
   for (const b of COND_BITS) $(`#cond-${b}-label`).textContent = S.condNames[b];
+  $("#day-legend").textContent = S.dayLegend;
+  for (const b of DAY_BITS) $(`#day-${b}-label`).textContent = S.dayNames[b];
+  $("#day-help").textContent = S.dayHelp;
   $("#time-help").textContent = S.timeHelp;
   $("#cond-help").textContent = S.condHelp;
   $("#acc-detail-title").textContent = S.detailTitle;
@@ -203,6 +209,7 @@ function renderSettings() {
   $(`#mode-${s.mode}`).checked = true;
   for (const c of [CATEGORY.PEDESTRIAN, CATEGORY.BIKE, CATEGORY.VEHICLE]) $(`#cat-${c}`).checked = (s.categories & c) !== 0;
   for (const b of COND_BITS) $(`#cond-${b}`).checked = (s.conditions & b) !== 0;
+  for (const b of DAY_BITS) $(`#day-${b}`).checked = (s.days & b) !== 0;
   const sl = $("#safety");
   sl.value = String(s.safetyLevel);
   sl.setAttribute("aria-valuetext", S.safetyValue(s.safetyLevel, SAFETY_STEPS.length - 1));
@@ -210,7 +217,7 @@ function renderSettings() {
 }
 
 function setSettings(next) {
-  const filterChanged = next.conditions !== state.settings.conditions || next.categories !== state.settings.categories;
+  const filterChanged = conditionsOf(next) !== conditionsOf(state.settings) || next.categories !== state.settings.categories;
   state.settings = next;
   if (!saveSettings(next)) showError(S.settingsNotSaved);
   renderSettings();
@@ -232,6 +239,12 @@ function bindSettings() {
       let c = 0;
       document.querySelectorAll('input[name="cond"]').forEach((x) => { if (x.checked) c |= Number(x.value); });
       setSettings({ ...state.settings, conditions: c });
+    }));
+  document.querySelectorAll('input[name="day"]').forEach((el) =>
+    el.addEventListener("change", () => {
+      let d = 0;
+      document.querySelectorAll('input[name="day"]').forEach((x) => { if (x.checked) d |= Number(x.value); });
+      setSettings({ ...state.settings, days: d });
     }));
   // スライダーは動かしている間も探し直す（止まって少ししてから。探索中に動かしたら後の値だけ出す）
   let timer = 0;
@@ -462,7 +475,7 @@ async function runSearch({ reveal = false } = {}) {
         from: { lat: from.lat, lon: from.lon },
         to: { lat: to.lat, lon: to.lon },
         categories: state.settings.categories,
-        conditions: state.settings.conditions,
+        conditions: conditionsOf(state.settings),
         safetyLevel: state.settings.safetyLevel,
         maxDetour: state.settings.maxDetour,
       },
@@ -523,7 +536,7 @@ function showResult(r) {
   view.showRoutes(r.shortest.latlngs, safer.latlngs, same);
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
-  else if (!hasConditions(s.conditions)) addNote(S.noConditions);
+  else if (!hasConditions(conditionsOf(s))) addNote(S.noConditions);
   else if (r.saferTooFar) addNote(S.saferTooFar);
   else if (r.detourCapped) addNote(S.detourCapped(s.maxDetour));
   else {
@@ -562,8 +575,8 @@ async function updateAccidents() {
     const res = await ask({ type: "accidents", codes });
     if (seq !== accSeq) return;
     state.accVersion = res.dataVersion;
-    // 地図の点は、件数と同じく種類・時間帯・天候で絞る
-    const matches = accidentFilter(state.settings.categories, state.settings.conditions);
+    // 地図の点は、件数と同じく種類・時間帯・天候・曜日で絞る
+    const matches = accidentFilter(state.settings.categories, conditionsOf(state.settings));
     view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && matches(a[3], a[6])), res.dataVersion);
     view.showAccidentLayer(true);
     hint.hidden = true;
@@ -585,11 +598,11 @@ function line(text, cls) {
   return p;
 }
 
-// 吹き出し: 年月・時刻、時間帯・天候、関わった人、程度、（読めたら）事故の種類、「詳しく見る」
+// 吹き出し: 年月・曜日・時刻、時間帯・天候、関わった人、程度、（読めたら）事故の種類、「詳しく見る」
 function accidentPopup(a) {
   const box = document.createElement("div");
   box.className = "acc-popup";
-  box.append(line([S.yearMonth(a[2]), S.hourOf(a[7])].filter(Boolean).join(" ")));
+  box.append(line([S.yearMonth(a[2]), S.dayOf(a[8]), S.hourOf(a[7])].filter(Boolean).join(" ")));
   const cond = S.condOf(a[6]);
   if (cond) box.append(line(cond));
   box.append(line(accidentKinds(a[3])), line(S.severity[a[4]] || ""));

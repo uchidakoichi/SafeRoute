@@ -112,7 +112,7 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       if (!on) map.closePopup();
       accidentLayer.eachLayer((m) => { m.options.interactive = on; });
     },
-    // 事故の点を見えている範囲の分に入れ替える。accidents: [lat, lon, yyyymm, cats, severity, accId, cond, hour]
+    // 事故の点を見えている範囲の分に入れ替える。accidents: [lat, lon, yyyymm, cats, severity, accId, cond, hour, day]
     setAccidents(accidents, version) {
       if (accVersion !== version) { accidentLayer.clearLayers(); accMarkers.clear(); accVersion = version; }
       const pad = map.getBounds().pad(0.5);

@@ -1,5 +1,5 @@
 """実行入口。作業の場所（既定 /Volumes/4TB/SafeRoute。環境変数 SAFEROUTE_WORK で変える）の元データ
-（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 3）と事故の詳細を作る。
+（本票 CSV・Geofabrik の PBF）から、区画ごとのデータ（formatVersion 4）と事故の詳細を作る。
 
   uv run python -m tools.build.build_data --area kanagawa          # 試しの範囲（config.AREAS）を 1 つの地域として作る
   uv run python -m tools.build.build_data --regions 5339,5239      # 1 次区画ごとに作り、成分の番号を全体でそろえる
@@ -18,7 +18,7 @@
 
 入力の PBF は、使うものだけに絞った <名前>-filtered.osm.pbf を隣に作って読む（入力より新しければ使い回す）。
 
-出力（形式は docs/data-format-v3.md）:
+出力（形式は docs/data-format-v4.md）:
   index.json                     版・出典・区画コードとファイルの大きさ（圧縮後）の一覧
   <dataVersion>/m/<code>.bin.gz  区画ごとの節点・辺・形状・右左折禁止・事故（バイナリを gzip したもの）
   places.json.gz                 地名・駅・バス停・施設（formatVersion 1 の JSON を gzip したもの）
@@ -133,10 +133,10 @@ def ensure_detail_sources(raw_dir, refresh):
     return books
 
 
-SPLIT_ACC_FORMAT = 2  # 地域ごとに分けた事故のファイルの形の版。変えたら上げる
+SPLIT_ACC_FORMAT = 3  # 地域ごとに分けた事故のファイルの形の版。変えたら上げる
 SPLIT_ACC_MANIFEST = "split.json"
 # 地域の事故のファイルの 1 行 = この順の値の配列（dict の鍵を行ごとに持たないため。読むと load_accidents と同じ dict）
-_ACC_KEYS = ("lat", "lon", "yyyymm", "cats", "severity", "pref", "id", "cond", "hour")
+_ACC_KEYS = ("lat", "lon", "yyyymm", "cats", "severity", "pref", "id", "cond", "hour", "day")
 
 
 def _csv_stamp(raw_dir):

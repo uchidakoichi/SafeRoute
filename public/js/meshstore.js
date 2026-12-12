@@ -1,7 +1,8 @@
 // 区画（標準地域メッシュの 2 次区画）を必要な分だけ読み、1 つの道路網へ足していく。
-// DOM に触れない（Worker でも動く）。形式は docs/data-format-v3.md。
+// DOM に触れない（Worker でも動く）。形式は docs/data-format-v4.md。
 import { DATA_BASE } from "./config.js";
 import { DataError, decodeMesh, gunzipIfNeeded, parseIndex } from "./data.js";
+import { condOfAccident } from "./filter.js";
 import { meshCode } from "./mesh.js";
 
 // 区画が 404 で、index.json を読み直したらデータの版が変わっていた。道路網は空に戻したので、探し直す。
@@ -199,7 +200,8 @@ function merge(g, m) {
     if (x === undefined) {
       x = g.accidents.length;
       const lat = m.accLat[i] / 1e6, lon = m.accLon[i] / 1e6, cs = m.accCatsSev[i];
-      g.accidents.push([lat, lon, m.accYyyymm[i], cs & 15, cs >> 4, id, m.accCond[i], m.accHour[i]]);
+      g.accidents.push([lat, lon, m.accYyyymm[i], cs & 15, cs >> 4, id,
+        condOfAccident(m.accCond[i], m.accDay[i]), m.accHour[i], m.accDay[i]]);
       g.accIndex.set(id, x);
       const home = meshCode(lat, lon);
       let list = g.meshAccidents.get(home);

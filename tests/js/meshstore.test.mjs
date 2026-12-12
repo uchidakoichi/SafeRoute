@@ -70,7 +70,7 @@ test("merging every mesh gives the whole network once", async () => {
   // 事故: [lat, lon, yyyymm, cats, severity, id]
   const a = net.accidents[0];
   const ga = g.accidents[g.accIndex.get(a.id)];
-  assert.deepEqual(ga, [a.lat / 1e6, a.lon / 1e6, a.yyyymm, a.cats, a.sev, a.id, a.cond ?? 255, a.hour ?? 255]);
+  assert.deepEqual(ga, [a.lat / 1e6, a.lon / 1e6, a.yyyymm, a.cats, a.sev, a.id, a.cond ?? 255, a.hour ?? 255, a.day ?? 0]);
   // 区画ごとの事故の点（地点がその区画にあるもの）
   let located = 0;
   for (const c of codes) {

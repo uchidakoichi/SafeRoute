@@ -12,7 +12,7 @@
   border.bin  [id q, from q, to q, fromMesh I, toMesh I, len I, flags B, kmh B, nAcc I, accSum q]
               片方の端の家がほかの地域にある辺（境の辺）。端は node ID と家の区画で指す。len はデシメートル、
               accSum は結び付く事故の番号の和（2^63 で割った余り）。隣の地域の同じ番号の辺と突き合わせる
-  m/<code>.bin  区画ファイル（docs/data-format-v3.md。gzip していない、nodeComp は 0）
+  m/<code>.bin  区画ファイル（docs/data-format-v4.md。gzip していない、nodeComp は 0）
   meta.json   地域の名前・区画・数・時間・最大 RSS・読み方の値（最後に書く。これがあれば書き終えている）
 
 全国の節点の番号 = 地域を名前の順に並べ、その中は nodeId の順。どの地域の区画にも家が無い節点（作らない地域に
@@ -35,7 +35,7 @@ from .meshout import (
 
 STAGE_MAGIC = b"ANZS"
 # 途中のファイルの形の版（meta.json の stageFormat）。形を変えたら上げる。違う版の途中のファイルは使わない
-STAGE_FORMAT = 2
+STAGE_FORMAT = 3
 NODES_FILE, EDGES_FILE, BORDER_FILE, META_FILE, MESH_DIR = "nodes.bin", "edges.bin", "border.bin", "meta.json", "m"
 BORDER_FIELDS = ("id", "from", "to", "fromMesh", "toMesh", "len", "flags", "kmh", "nAcc", "accSum")
 BORDER_TYPES = ("q", "q", "q", "I", "I", "I", "B", "B", "I", "q")

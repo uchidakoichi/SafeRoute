@@ -1,27 +1,28 @@
-// 事故の種類・時間帯・天候の絞り込み。DOM に触れない（Worker でも動く）。
-// conditions は TIME_BITS と WEATHER_BITS を合わせた印（config.js）。事故の cond も同じ印（区画ファイルの accCond）。
-import { ALL_CONDITIONS, TIME_MASK, WEATHER_MASK } from "./config.js";
+// 事故の種類・時間帯・天候・曜日の絞り込み。DOM に触れない（Worker でも動く）。
+// conditions は時間帯・天候の印（下位 8 ビット）と曜日の印（上位 8 ビット）を合わせた数（config.js）。事故の cond も同じ形。
+import { ALL_CONDITIONS, DAY_MASK, DAY_SHIFT, HOLIDAY, TIME_MASK, WEATHER_MASK } from "./config.js";
 
-export const isConditions = (c) => Number.isInteger(c) && c >= 0 && c <= ALL_CONDITIONS;
+// 区画ファイルの accCond・accDay → 事故の cond。祝日は「祝日」だけにする（曜日には入れない）
+export const condOfAccident = (accCond, accDay) => accCond | ((accDay & HOLIDAY ? HOLIDAY : accDay) << DAY_SHIFT);
 
-// 時間帯・天候をどちらも 1 つ以上選んでいるか（選んでいないと、事故を 1 件も数えない）
+// 時間帯・天候・曜日をどれも 1 つ以上選んでいるか（選んでいないと、避けない）
 export function hasConditions(conditions) {
-  return (conditions & TIME_MASK) !== 0 && (conditions & WEATHER_MASK) !== 0;
+  return (conditions & TIME_MASK) !== 0 && (conditions & WEATHER_MASK) !== 0 && (conditions & DAY_MASK) !== 0;
 }
 
 // 事故の印 cond が絞り込み conditions に合うか。すべて選んだ側は絞らない（分からない値の事故も入れる）
 export function condMatches(cond, conditions) {
-  const t = conditions & TIME_MASK;
-  const w = conditions & WEATHER_MASK;
-  if (t !== TIME_MASK && (cond & t) === 0) return false;
-  if (w !== WEATHER_MASK && (cond & w) === 0) return false;
+  for (const mask of [TIME_MASK, WEATHER_MASK, DAY_MASK]) {
+    const want = conditions & mask;
+    if (want !== mask && (cond & want) === 0) return false;
+  }
   return true;
 }
 
 const ALL_CATEGORIES = 7; // CATEGORY の 3 つすべて
 
 // 件数と地図の点に使う絞り込み。(cats, cond) => 合うか を返す。
-// 種類か時間帯・天候を 1 つも選んでいなければ、絞らずにすべての事故にする
+// 種類・時間帯・天候・曜日のどれかを 1 つも選んでいなければ、絞らずにすべての事故にする
 export function accidentFilter(categories, conditions = ALL_CONDITIONS) {
   const on = categories && hasConditions(conditions);
   const cmask = on ? categories : ALL_CATEGORIES;
