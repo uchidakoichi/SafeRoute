@@ -29,6 +29,8 @@ export const S = {
   safetyMin: "距離を優先",
   safetyMax: "事故を避ける",
   safetyValue: (lv, max) => `${lv + 1} / ${max + 1}`,
+  gmapsOpen: "Googleマップで渋滞込みの時間を見る",
+  gmapsHelp: "事故を避けるルートの途中（3か所まで）を経由地にして、Googleマップを開きます。道順と時間はGoogleが決めるので、ここのルートと違う道になることがあります。押すと、出発地・目的地・経由地の座標がGoogleに送られます（押さなければ送りません）。",
   safetyHelp: "動かすと探し直します。右へ動かすほど、遠回りしてでも事故の多い道を避けます（遠回りは下の上限まで）。",
   detourLabel: "遠回りの上限",
   detourOption: (x) => `最短の${x}倍まで`,
