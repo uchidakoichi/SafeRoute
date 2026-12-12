@@ -378,8 +378,8 @@ async function doSearch(which) {
 }
 
 // ---------- 結果 ----------
-// 狭い画面では入力欄が地図より上にあり、「地図で選ぶ」のあとは #status が画面の外に出る。
-// 同じ文を地図の上にも出す（読み上げは #status の 1 か所だけ。重ねたものは aria-hidden）。
+// 状態の文は地図の上にも出す（読み上げは #status の 1 か所だけ。重ねたものは aria-hidden）。
+// ルートの結果（距離・時間・事故の件数）は地図の上の #map-summary だけに出す（表は 1.7.0 で無くした）。
 function setMapStatus(text) {
   $("#map-status").textContent = text;
   $("#map-status").hidden = !text;
@@ -392,6 +392,7 @@ function setStatus(text) {
 
 function clearResult() {
   view.clearRoutes();
+  setSummary(null);
   $("#result").hidden = true;
   $("#result-notes").replaceChildren();
 }
@@ -402,10 +403,21 @@ function addNote(text) {
   $("#result-notes").append(li);
 }
 
-function fillRow(row, route) {
-  $(".c-dist", row).textContent = S.km(route.distanceM);
-  $(".c-time", row).textContent = S.minutes(route.timeS);
-  $(".c-acc", row).textContent = S.accidentsCell(route.accidentCount, route.fatalCount);
+// rows: [[名前, 線の説明, 線の CSS クラス, ルート], ...]。null で消す
+function setSummary(rows) {
+  const box = $("#map-summary");
+  box.replaceChildren(...(rows || []).map(([name, lineText, cls, route]) => {
+    const p = document.createElement("p");
+    const sw = document.createElement("span");
+    sw.className = `swatch ${cls}`;
+    sw.setAttribute("role", "img");
+    sw.setAttribute("aria-label", lineText);
+    const b = document.createElement("b");
+    b.textContent = name;
+    p.append(sw, b, " ", S.summaryRoute(S.km(route.distanceM), S.minutes(route.timeS), route.accidentCount, route.fatalCount));
+    return p;
+  }));
+  box.hidden = !rows;
 }
 
 let searchSeq = 0;
@@ -417,9 +429,8 @@ function setBusy(on) {
   document.body.classList.toggle("busy", on);
   $("#status").classList.toggle("busy", on);
   $("#map-status").classList.toggle("busy", on);
-  $("#result").setAttribute("aria-busy", on ? "true" : "false");
+  $("#map-summary").setAttribute("aria-busy", on ? "true" : "false");
   if (!on) return;
-  $("#result .table-wrap").dataset.busy = S.findingOverlay;
   const t0 = Date.now();
   setStatus(S.finding);
   busyTimer = setInterval(() => {
@@ -472,6 +483,7 @@ function showResult(r) {
   $("#result-notes").replaceChildren();
   if (r.status !== "ok") {
     $("#result").hidden = true;
+    setSummary(null);
     const text = r.status === "snapFailedFrom" ? S.snapFailedFrom(mode)
       : r.status === "snapFailedTo" ? S.snapFailedTo(mode)
       : r.status === "same" ? S.same
@@ -486,10 +498,12 @@ function showResult(r) {
   // 避け方を弱めた結果が最短と同じ道順なら、同じルートとして 1 本だけ描く
   const same = r.same;
   const safer = r.safer;
+  // 先にまとめを出してから描く（全体が入る拡大率を、まとめに隠れない範囲で選ぶため）
+  setSummary(same
+    ? [[S.summarySame, S.summarySaferLine, "swatch-safer", r.shortest]]
+    : [[S.summaryShortest, S.summaryShortestLine, "swatch-shortest", r.shortest],
+       [S.summarySafer, S.summarySaferLine, "swatch-safer", safer]]);
   view.showRoutes(r.shortest.latlngs, safer.latlngs, same);
-  fillRow($("#row-shortest"), r.shortest);
-  fillRow($("#row-safer"), safer);
-  setMapStatus(same ? S.mapSummarySame(r.shortest) : S.mapSummary(r.shortest, safer));
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
   else if (!hasConditions(s.conditions)) addNote(S.noConditions);
@@ -616,29 +630,13 @@ async function openDetail(a) {
 }
 
 // ---------- 起動 ----------
-function buildTable() {
-  $("#result-caption").textContent = S.resultCaption;
-  $("#th-route").textContent = S.colRoute;
-  $("#th-dist").textContent = S.colDistance;
-  $("#th-time").textContent = S.colTime;
-  $("#th-acc").textContent = S.colAccidents;
-  // 狭い画面で表を縦に並べるときの見出し
-  for (const row of ["#row-shortest", "#row-safer"]) {
-    $(`${row} .c-dist`).dataset.label = S.colDistance;
-    $(`${row} .c-time`).dataset.label = S.colTime;
-    $(`${row} .c-acc`).dataset.label = S.colAccidents;
-  }
-  $("#row-shortest .c-name-text").textContent = S.routeShortest;
-  $("#row-shortest .c-line").textContent = S.lineShortest;
-  $("#row-safer .c-name-text").textContent = S.routeSafer;
-  $("#row-safer .c-line").textContent = S.lineSafer;
-}
 
 async function start() {
   fillText();
-  buildTable();
   view = createMap($("#map"), {
     onClick: onMapClick,
+    // ルート全体を入れるとき、上に重ねた文の下から使う
+    topInset: () => Math.max(0, $(".map-overlays").getBoundingClientRect().bottom - $("#map").getBoundingClientRect().top),
     view: loadView(),
     onMove: () => { saveView(view.getView()); updateAccidents(); },
     accidentPopup,
