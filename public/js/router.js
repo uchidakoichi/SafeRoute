@@ -1,12 +1,11 @@
 // ルート探し（DOM に触れない）。区画を必要な分だけ読みながら A* で探す。
 import { SEVERITY_WEIGHT, SAFETY_STEPS, DEFAULT_SAFETY, MAX_DETOUR, DETOUR_STEPS, SNAP_MAX_M, SPEED_KMH, FLAG, LONG_ROUTE,
   STORE_MAX_RAW_BYTES, ALL_CONDITIONS } from "./config.js";
-import { condMatches, hasConditions } from "./filter.js";
+import { accidentFilter, condMatches, hasConditions } from "./filter.js";
 import { buildNodeIndex, haversineM, nearestNode } from "./geo.js";
 import { meshCode, meshesAround } from "./mesh.js";
 import { DataVersionChanged } from "./meshstore.js";
 
-const ALL_CATEGORIES = 7;
 const MAX_HALVINGS = 6;
 // 手段ごとの [from→to に要る印, to→from に要る印]
 const DIR_FLAGS = {
@@ -100,14 +99,12 @@ class Heap {
   }
 }
 
-// 事故の件数は、選んだ種類・時間帯・天候に合うもの。種類か時間帯・天候を 1 つも選んでいなければ、すべての事故
+// 事故の件数は、選んだ種類・時間帯・天候に合うもの（accidentFilter。地図の点と同じ）
 function makeRoute(graph, mode, states, categories, conditions = ALL_CONDITIONS) {
   const { len, acc, accStart } = graph.edge;
   const edges = [], dirs = [];
   let distanceM = 0, baseSum = 0;
-  const filtered = categories && hasConditions(conditions);
-  const cmask = filtered ? categories : ALL_CATEGORIES;
-  const conds = filtered ? conditions : ALL_CONDITIONS;
+  const matches = accidentFilter(categories, conditions);
   const seen = new Set();
   let accidentCount = 0, fatalCount = 0;
   for (const s of states) {
@@ -122,7 +119,7 @@ function makeRoute(graph, mode, states, categories, conditions = ALL_CONDITIONS)
       if (seen.has(id)) continue;
       seen.add(id);
       const a = graph.accidents[id];
-      if ((a[3] & cmask) && condMatches(a[6], conds)) {
+      if (matches(a[3], a[6])) {
         accidentCount++;
         if (a[4] === 1) fatalCount++;
       }

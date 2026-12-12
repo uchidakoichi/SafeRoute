@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { condMatches, hasConditions, isConditions } from "../../public/js/filter.js";
+import { accidentFilter, condMatches, hasConditions, isConditions } from "../../public/js/filter.js";
 import { ALL_CONDITIONS, TIME_BITS as T, WEATHER_BITS as W } from "../../public/js/config.js";
 
 test("all selected keeps every accident, even unknown ones", () => {
@@ -33,4 +33,16 @@ test("isConditions accepts 0..255 integers only", () => {
   assert.equal(isConditions(256), false);
   assert.equal(isConditions(1.5), false);
   assert.equal(isConditions("255"), false);
+});
+
+test("accidentFilter narrows by category and condition, and keeps all when nothing is chosen", () => {
+  const ped = accidentFilter(1, ALL_CONDITIONS);
+  assert.equal(ped(1 | 4, T.DAY | W.FINE), true); // 歩行者と車
+  assert.equal(ped(2 | 4, T.DAY | W.FINE), false); // 自転車と車
+  const pedNight = accidentFilter(1, T.NIGHT | 248);
+  assert.equal(pedNight(1, T.NIGHT | W.FINE), true);
+  assert.equal(pedNight(1, T.DAY | W.FINE), false);
+  for (const all of [accidentFilter(0, T.NIGHT | 248), accidentFilter(1, 248), accidentFilter(1, 7)]) {
+    assert.equal(all(4, T.DAY | W.FINE), true);
+  }
 });
