@@ -108,6 +108,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 | 作業の場所 | `/Volumes/4TB/SafeRoute/`（環境変数 `SAFEROUTE_WORK` で変える）。`raw/osm`・`raw/npa` に元データ、`data/` に出力 | 全国分の元データ・途中のファイルが内蔵の SSD に入らないため、外付けの SSD（APFS、空き 3.5 TB。2026-12-08 確認）に置く（設計 §11） | `tools/build/config.py` `DEFAULT_WORK`・`tools/*.sh` |
 | 事故の点を出す拡大と区画数 | 負傷事故は地図の拡大が 14 以上のとき、見えている範囲に掛かる区画（12 まで）の分だけ。死亡事故は 12 以上 | 全国の事故を一度に読まないため。死亡事故は全国で 18,761 件と少なく、1 つの小さなファイル（`fatal.json.gz`）で足りるので広い地図でも出す | `public/js/config.js` `ACCIDENT_MIN_ZOOM`・`FATAL_MIN_ZOOM`・`ACCIDENT_MAX_MESHES` |
 | Google マップに渡す経由地 | 3 つまで。避けるルートが最短と違う道を通る部分から、長い部分ほど多く選び、その中を等分する（間は 100 m 以上）。高速（自動車専用）の上と、高速が 50 m より近い所には置かず、対面通行の道を優先する。置ける所が無ければ 3 つより少ない | 3 つは公式の上限（スマホのブラウザ。[Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)、2026-12-02 更新）。選び方は自主基準で、Google の道順を避けるルートに寄せるため。座標だけでは高架と下の道、高速の上りと下りを区別できず、取り違えると大きく遠回りになる（2026-12-12 に Google マップで確認）。Routes API は Google 以外の地図と組み合わせられない（[規約 20.2](https://cloud.google.com/maps-platform/terms/maps-service-terms)）ので使わない | `public/js/gmaps.js` |
+| 地点を決めたときの地図 | 検索か現在地で決めたら拡大 14（目盛りが約 500 m）。もっと拡大してあればそのまま | まわりの様子が見え、負傷事故の点も出る広さ | `public/js/map.js` `POINT_ZOOM` |
 | 初めて開いたときの地図 | 緯度 36.5・経度 138.0・拡大 5（日本全体）。2 回目からは前回の位置 | 全国向けの最初の画面として決めた | `public/js/config.js` `DEFAULT_VIEW` |
 | 対応範囲 | 全国の区画（`--all-in-pbf` で日本の PBF に入る 1 次区画すべて） | 区画の無いところ（海の上など）は「データがありません」と出す | `<作業の場所>/data/index.json` の区画の一覧 |
 | 区画ファイルの大きさの目安 | 圧縮後 8 MB 以下（止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（48 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |
