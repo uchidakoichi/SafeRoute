@@ -64,7 +64,6 @@ export const S = {
   // 探すのに時間がかかっているとき（秒は探し始めてから）
   findingElapsed: (s) => `ルートを探しています…（${s}秒）`,
   // 結果の表に重ねる（前の結果が古いことを示す）
-  findingOverlay: "ルートを探しています…",
   // 狭い画面の地図を 1 本の指でなぞったとき
   needPoints: "出発地と目的地を決めてください。",
 
@@ -91,22 +90,14 @@ export const S = {
   detourCapped: (x) => `最短の${x}倍以内の遠回りでは事故を避けられないため、最短と同じルートです。上限を大きくすると避けられることがあります。`,
   saferTooFar: "事故を避けるルートは、読むデータが多すぎるため探せませんでした。最短と同じルートを出しています。",
   sameRoute: "事故を避けるルートは最短と同じです。",
-  // 狭い画面で地図の上に重ねる短いまとめ（詳しくは上の表）
-  mapSummary: (a, b) =>
-    `最短 ${S.km(a.distanceM)}・事故${a.accidentCount}件／避ける ${S.km(b.distanceM)}・事故${b.accidentCount}件（詳しくは下の表）`,
-  mapSummarySame: (a) => `最短と同じ: ${S.km(a.distanceM)}・事故${a.accidentCount}件（詳しくは下の表）`,
-
-  resultCaption: "ルートの比較",
-  colRoute: "ルート",
-  colDistance: "距離",
-  colTime: "目安時間",
-  colAccidents: "近くの事故（うち死亡）",
-  routeShortest: "最短",
-  routeSafer: "事故を避ける",
-  lineShortest: "灰色の破線",
-  lineSafer: "緑の実線",
+  // 地図の上に重ねる結果（ルートごとに 1 行）
+  summaryShortest: "最短",
+  summarySafer: "避ける",
+  summarySame: "最短と同じ",
+  summaryShortestLine: "灰色の破線",
+  summarySaferLine: "緑の実線",
+  summaryRoute: (km, min, n, f) => `${km}・${min}・事故${n}件（死亡${f}）`,
   accidentsNote: "事故の件数は、ルートの道から約20m以内で起きた、選んだ種類・時間帯・天候の事故です（どれかを1つも選んでいないときはすべての事故）。",
-  accidentsCell: (n, f) => `${n}件（${f}件）`,
   km: (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`),
   minutes: (s) => {
     const m = Math.max(1, Math.round(s / 60));

@@ -38,7 +38,7 @@ export function visibleMeshCodes(bounds, max) {
 }
 
 // accidentPopup(a): 事故の点を押したときの吹き出しの中身（DOM の要素）。無ければ年月・種類・程度だけ
-export function createMap(el, { onClick, onMove, view, accidentPopup } = {}) {
+export function createMap(el, { onClick, onMove, view, accidentPopup, topInset } = {}) {
   const map = L.map(el, { zoomControl: true, attributionControl: true }).setView([view.lat, view.lon], view.zoom);
   map.attributionControl.setPrefix(S.attrLeaflet);
   // 距離の目盛り（メートル法だけ）。右下の出典の表示のすぐ上に積む
@@ -100,7 +100,10 @@ export function createMap(el, { onClick, onMove, view, accidentPopup } = {}) {
       lines.push(add(saferLL, STYLE.safer));
       if (!same) lines.push(add(shortLL, STYLE.shortest));
       const b = L.featureGroup(lines).getBounds();
-      if (b.isValid()) map.fitBounds(b, { padding: [24, 24], maxZoom: 17 });
+      if (!b.isValid()) return;
+      // 上に重ねた結果の文に隠れない範囲へ入れる（下の出典は背景が透けるので、その分は空けない）
+      const top = topInset ? topInset() : 0;
+      map.fitBounds(b, { paddingTopLeft: [24, top + 16], paddingBottomRight: [24, 24], maxZoom: 17 });
     },
     focus(p) { map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15)); },
     // 「地図で選ぶ」の間は事故の点がタップを取らないようにする（canvas は options.interactive を見る）

@@ -109,24 +109,6 @@
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <section id="result" class="result" hidden>
-      <div class="table-wrap">
-        <table>
-          <caption id="result-caption"></caption>
-          <thead>
-            <tr><th scope="col" id="th-route"></th><th scope="col" id="th-dist"></th><th scope="col" id="th-time"></th><th scope="col" id="th-acc"></th></tr>
-          </thead>
-          <tbody>
-            <tr id="row-shortest">
-              <th scope="row" class="c-name"><span class="swatch swatch-shortest" aria-hidden="true"></span><span class="c-name-text"></span><span class="c-line"></span></th>
-              <td class="c-dist"></td><td class="c-time"></td><td class="c-acc"></td>
-            </tr>
-            <tr id="row-safer">
-              <th scope="row" class="c-name"><span class="swatch swatch-safer" aria-hidden="true"></span><span class="c-name-text"></span><span class="c-line"></span></th>
-              <td class="c-dist"></td><td class="c-time"></td><td class="c-acc"></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
       <div class="safety">
         <label for="safety" id="safety-legend" class="safety-legend"></label>
         <input type="range" id="safety" min="0" max="9" step="1">
@@ -160,6 +142,7 @@
     <div class="map-overlays">
       <p id="pick-prompt" class="pick-prompt" role="status" hidden></p>
       <p id="map-status" class="map-status" aria-hidden="true" hidden></p>
+      <div id="map-summary" class="map-summary" role="status" aria-live="polite" hidden></div>
     </div>
     <div id="map"></div>
   </section>

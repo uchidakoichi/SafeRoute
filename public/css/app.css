@@ -146,45 +146,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .status.busy::before, .map-status.busy::before { animation-duration: 2.4s; }
 }
-.table-wrap { position: relative; }
-body.busy .table-wrap > table { opacity: 0.35; transition: opacity 0.2s; }
-body.busy .table-wrap::after {
-  content: attr(data-busy);
-  position: absolute; left: 50%; top: 50%;
-  transform: translate(-50%, -50%);
-  white-space: nowrap;
-  padding: 0.3rem 0.8rem;
-  border: 2px solid var(--accent); border-radius: 8px;
-  background: #fff;
-  font-weight: bold; color: var(--accent);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-}
-
 .result { margin: 0.4rem 0; }
-.table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
-caption { text-align: left; font-weight: bold; padding-bottom: 0.25rem; }
-th, td { border: 1px solid var(--line); padding: 0.35rem 0.45rem; text-align: left; vertical-align: top; }
-thead th { background: #f4f4f4; font-size: 0.85rem; }
-.c-name { min-width: 7em; }
-.c-name-text { font-weight: bold; }
-.c-line { display: block; font-size: 0.8rem; font-weight: normal; color: var(--muted); }
 .swatch { display: inline-block; width: 2em; height: 0; vertical-align: middle; margin-right: 0.35rem; }
 .swatch-shortest { border-top: 4px dashed var(--shortest); }
 .swatch-safer { border-top: 6px solid var(--safer); }
-.c-dist, .c-time { white-space: nowrap; }
-/* 狭い画面（文字を大きくしたときも em で効く）: 表を縦に並べる */
+/* 狭い画面（文字を大きくしたときも em で効く） */
 @media (max-width: 32em) {
-  table, tbody, tr, th, td { display: block; width: 100%; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  tr { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 0.4rem; }
-  th, td { border: none; }
-  tbody th { border-bottom: 1px solid var(--line); background: #f8f8f8; border-radius: 8px 8px 0 0; }
-  td { display: flex; flex-wrap: wrap; gap: 0 0.75rem; justify-content: space-between; }
-  td::before { content: attr(data-label); color: var(--muted); }
-  /* 表を block にすると caption の幅が 0 になり 1 字ずつ縦に並ぶので、caption も block にする */
-  caption { display: block; width: 100%; }
   .tagline { display: none; }
 }
 .safety { margin: 0.6rem 0 0; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -214,10 +181,8 @@ thead th { background: #f4f4f4; font-size: 0.85rem; }
 .map-overlays {
   position: absolute;
   z-index: 900;
-  top: 0.5rem; left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 6rem);
+  /* 左上の「＋」「−」の右から右端まで（ルートの結果を 1 行ずつ収めるため） */
+  top: 0.5rem; left: 3.4rem; right: 0.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -232,8 +197,15 @@ thead th { background: #f4f4f4; font-size: 0.85rem; }
   text-align: center;
 }
 .pick-prompt { background: var(--accent); color: #fff; }
-.map-status { font-size: 0.85rem; padding: 0.25rem 0.6rem; background: #fff; color: var(--fg); border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
-.pick-prompt[hidden], .map-status[hidden] { display: none; }
+/* 地図の上の状態とルートの結果: 地図が少し透けるように（文字は読める濃さを保つ） */
+.map-status, .map-summary { font-size: 0.75rem; padding: 0.2rem 0.55rem; background: rgba(255, 255, 255, 0.82); color: var(--fg); border: 2px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
+.map-summary { margin: 0; border-radius: 8px; font-weight: normal; }
+.map-summary p { margin: 0; line-height: 1.5; }
+.map-summary .swatch { width: 1.6em; }
+body.busy .map-summary { opacity: 0.5; transition: opacity 0.2s; }
+.pick-prompt[hidden], .map-status[hidden], .map-summary[hidden] { display: none; }
+/* 出典の表示: 背景の塗りをなくし、文字の縁を白くして地図の上でも読めるようにする */
+.leaflet-container .leaflet-control-attribution { background: none; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 body.picking #map { cursor: crosshair; }
 
 .pt-marker span {
