@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="安全ナビ">
+<meta name="color-scheme" content="light dark">
 <style>
   body { margin: 0 auto; max-width: 42rem; padding: 0.75rem 1rem 2rem; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 1rem; line-height: 1.7; color: #1b1b1b; overflow-wrap: anywhere; }
   h1 { font-size: 1.3rem; }
@@ -16,6 +17,14 @@
   h3 { font-size: 1rem; margin: 1rem 0 0.2rem; }
   a { color: #1a56db; }
   .note { background: #fff4ce; border: 1px solid #c99a00; padding: 0.4rem 0.6rem; }
+  :root { color-scheme: light dark; }
+  /* 端末のダークモードに合わせる */
+  @media (prefers-color-scheme: dark) {
+    body { background: #121614; color: #e3e8e5; }
+    h2 { border-bottom-color: #3a443f; }
+    a { color: #8ab0ff; }
+    .note { background: #352c0c; border-color: #a88300; }
+  }
 </style>
 </head>
 <body>
@@ -30,7 +39,7 @@
   <li>「避ける事故の種類」を選びます。</li>
   <li>出発地と目的地を決めます。「現在地」、「地図で選ぶ」（ボタンを押してから地図をタップ）、住所・駅・施設・地名の検索のどれでも決められます。</li>
   <li>出発地と目的地がそろうと、自動で探します。灰色の破線（最短）と緑の実線（事故を避ける）が出ます。地図の上の枠に、ルートごとの距離・目安の時間・近くの事故の件数（かっこの中はそのうちの死亡事故）が出ます。地図はルート全体が枠に隠れない拡大率に合わせます。</li>
-  <li>ルートが出ると、画面は「安全重視度」のつまみの所まで自動で送られます。「安全重視度」のつまみを動かすと、その場で探し直します。左ほど距離を優先し、右ほど遠回りしてでも事故の多い道を避けます。遠回りは、その下の「遠回りの上限」で選んだ倍率（最短の1.1〜3倍。はじめは1.5倍）までです。上限を超えるときは、自動で避け方を弱めます。事故が少ない道は、大きな遠回りをしてまでは避けません。結果を見比べながら、ちょうどよいところを探してください。</li>
+  <li>出発地を決めると目的地の欄へ、ルートが出ると「安全重視度」のつまみの所へ、画面が自動で送られます。「安全重視度」のつまみを動かすと、その場で探し直します。左ほど距離を優先し、右ほど遠回りしてでも事故の多い道を避けます。遠回りは、その下の「遠回りの上限」で選んだ倍率（最短の1.1〜3倍。はじめは1.5倍）までです。上限を超えるときは、自動で避け方を弱めます。事故が少ない道は、大きな遠回りをしてまでは避けません。結果を見比べながら、ちょうどよいところを探してください。</li>
   <li>「最短と同じルートです」と出て事故を避けられないときは、「遠回りの上限」を大きくすると避けられることがあります。</li>
   <li>探すのに失敗したときだけ「もう一度探す」のボタンが出ます。</li>
 </ol>

@@ -270,7 +270,12 @@ function setPoint(which, p) {
   state.pick = null;
   renderPoints();
   if (state.points.from && state.points.to && state.ready) runSearch({ reveal: true });
-  else { searchSeq++; clearResult(); }
+  else {
+    searchSeq++;
+    clearResult();
+    // 出発地が決まったら、次に決める目的地の欄まで送る
+    if (which === "from" && p && !state.points.to) revealInPanel($("#pt-to"));
+  }
 }
 
 function bindPoints() {
@@ -476,14 +481,15 @@ async function runSearch({ reveal = false } = {}) {
   if (seq !== searchSeq) return; // 後から出した探索がある
   setBusy(false);
   showResult(r);
-  if (reveal && r.status === "ok") revealSafety();
+  if (reveal && r.status === "ok") revealInPanel($(".safety"));
 }
 
-function revealSafety() {
+// 次に触る所を入力欄の先頭へ送る
+function revealInPanel(el) {
   const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // 入力欄の枠（.panel）だけを動かす。scrollIntoView はページ全体まで動かし、見出しが隠れることがある
   const panel = $(".panel");
-  const top = $(".safety").getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 8;
+  const top = el.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 8;
   panel.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
 }
 
