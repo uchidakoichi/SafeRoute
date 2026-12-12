@@ -93,8 +93,8 @@ export const S = {
   sameRoute: "事故を避けるルートは最短と同じです。",
   // 狭い画面で地図の上に重ねる短いまとめ（詳しくは上の表）
   mapSummary: (a, b) =>
-    `最短 ${S.km(a.distanceM)}・事故${a.accidentCount}件／避ける ${S.km(b.distanceM)}・事故${b.accidentCount}件（表は上）`,
-  mapSummarySame: (a) => `最短と同じ: ${S.km(a.distanceM)}・事故${a.accidentCount}件（表は上）`,
+    `最短 ${S.km(a.distanceM)}・事故${a.accidentCount}件／避ける ${S.km(b.distanceM)}・事故${b.accidentCount}件（詳しくは下の表）`,
+  mapSummarySame: (a) => `最短と同じ: ${S.km(a.distanceM)}・事故${a.accidentCount}件（詳しくは下の表）`,
 
   resultCaption: "ルートの比較",
   colRoute: "ルート",
