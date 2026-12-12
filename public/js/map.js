@@ -18,6 +18,13 @@ const STYLE = {
   injury: { radius: 4, color: "#8a4b00", weight: 1, fillColor: "#ff9800", fillOpacity: 0.75 },
 };
 
+// 治安の参考の塗り（薄い段から濃い段。1 つの色相の濃淡。事故の赤・橙、ルートの緑、出発地などの青と重ならない紫）
+export const CRIME_COLORS = ["#b7aaf2", "#9887ef", "#7b61e8", "#5a3ccc", "#3a1f96"];
+// 地図の文字が読めるように透かす。段の差が地図の上でも見分けられるよう、濃い段ほど透かさない
+export const CRIME_OPACITY = [0.3, 0.42, 0.52, 0.6, 0.7];
+export const CRIME_NO_DATA = "#8a8a8a";
+export const CRIME_NO_DATA_OPACITY = 0.3;
+
 export function accidentKinds(cats) {
   const names = [1, 2, 4].filter((b) => cats & b).map((b) => S.kindNames[b]);
   return names.length ? S.kinds(names) : S.kindsNone;
@@ -65,6 +72,12 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
   let accVersion = null;
   let accidentsInteractive = true;
   let popup = null; // いちばん新しい事故の吹き出し
+
+  // 治安の参考: 町の塗り。ルートと事故の点の下に置く（押したときは onClick で町を引く）
+  map.createPane("crime").style.zIndex = 350;
+  const crimeRenderer = L.canvas({ padding: 0.5, pane: "crime" });
+  const crimeLayer = L.layerGroup();
+  const crimeShapes = new Map();
 
   // Leaflet は拡大・縮小の動きの途中の setView を無視するので、終わるまで待つ（待つのはいちばん新しいものだけ）
   let zooming = false, afterZoom = null;
@@ -160,6 +173,29 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       for (const [id, m] of accMarkers) {
         if (!keep.has(id)) { accidentLayer.removeLayer(m); accMarkers.delete(id); }
       }
+    },
+    // towns: [{id, rings, bbox}]、bandOf(町): 色の段（-1 は塗らない、null はデータ無し）。null を渡すと消す
+    setCrime(towns, bandOf) {
+      if (!towns) { crimeLayer.remove(); return; }
+      const b = map.getBounds().pad(0.5);
+      const keep = new Set();
+      for (const t of towns) {
+        if (t.bbox[0] > b.getNorth() || t.bbox[2] < b.getSouth() || t.bbox[1] > b.getEast() || t.bbox[3] < b.getWest()) continue;
+        const band = bandOf(t);
+        if (band === -1) continue;
+        keep.add(t.id);
+        if (crimeShapes.has(t.id)) continue;
+        const color = band === null ? CRIME_NO_DATA : CRIME_COLORS[band];
+        const p = L.polygon(t.rings, { renderer: crimeRenderer, pane: "crime", interactive: false,
+          color, weight: 1, opacity: 0.6, fillColor: color, fillOpacity: band === null ? CRIME_NO_DATA_OPACITY : CRIME_OPACITY[band] });
+        crimeShapes.set(t.id, p);
+        crimeLayer.addLayer(p);
+      }
+      for (const [id, p] of crimeShapes) if (!keep.has(id)) { crimeLayer.removeLayer(p); crimeShapes.delete(id); }
+      crimeLayer.addTo(map);
+    },
+    showPopup(latlng, content) {
+      popup = L.popup({ autoPanPaddingTopLeft: [48, 5] }).setLatLng(latlng).setContent(content).openOn(map);
     },
     // 吹き出しの中身が後から増えたとき、画面の上にはみ出さないように置き直す（もう別の吹き出しなら何もしない）
     refreshPopup(content) {

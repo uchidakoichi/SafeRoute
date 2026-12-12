@@ -2,7 +2,7 @@
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN_ZOOM, FATAL_MIN_ZOOM, DAY_SHIFT,
-  SPOT_LIST_MAX } from "./config.js";
+  SPOT_LIST_MAX, CRIME_MIN_ZOOM, CRIME_BANDS, CRIME_FEW } from "./config.js";
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
 import { createFatalLoader } from "./fatal.js";
@@ -13,7 +13,9 @@ import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
 import { createAddressLoader, looksLikeAddress, anorm } from "./address.js";
-import { createMap, visibleMeshCodes, accidentKinds } from "./map.js";
+import { createMap, visibleMeshCodes, accidentKinds, CRIME_COLORS, CRIME_NO_DATA, CRIME_OPACITY,
+  CRIME_NO_DATA_OPACITY } from "./map.js";
+import { createCrimeStore, crimeBand, crimeTiles } from "./crime.js";
 
 // 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）と、曜日・祝日のチェック（区画ファイルの accDay）
 const COND_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
@@ -142,8 +144,10 @@ function fillText() {
   $("#acc-heading").textContent = S.accidentHeading;
   $("#legend-fatal").textContent = S.accidentLegendFatal;
   $("#legend-injury").textContent = S.accidentLegendInjury;
+  $("#crime-label").textContent = S.crimeLabel;
+  $("#crime-note").textContent = S.crimeNote(CRIME_FEW);
   $("#sources-heading").textContent = S.sourcesHeading;
-  $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
+  $("#sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrCrime, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("");
   $("#version").textContent = S.versionLabel(VERSION);
   $("#about-open").textContent = S.aboutOpen;
   $("#help-link").textContent = S.helpLink;
@@ -151,7 +155,7 @@ function fillText() {
   $("#guide-link").textContent = S.guideLink;
   $("#about-title").textContent = S.aboutTitle;
   $("#about-sources-heading").textContent = S.sourcesHeading;
-  $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
+  $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrCrime, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
     + `<li>${S.aboutNpaProcessed}</li><li>${S.aboutOsmLicense}</li>`;
   $("#about-help").textContent = S.aboutHelp;
   $("#about-feedback-heading").textContent = S.feedbackHeading;
@@ -228,6 +232,7 @@ function renderSettings() {
   sl.value = String(s.safetyLevel);
   sl.setAttribute("aria-valuetext", S.safetyValue(s.safetyLevel, SAFETY_STEPS.length - 1));
   $("#detour").value = String(s.maxDetour);
+  $("#crime-on").checked = s.crime;
 }
 
 function setSettings(next) {
@@ -290,6 +295,7 @@ function renderPoints() {
   $("#pick-prompt").textContent = state.pick ? S.pickPrompt[state.pick] : "";
   $("#pick-prompt").hidden = !state.pick;
   view.setPoints(state.points.from, state.points.to);
+  updateCrimePoints();
 }
 
 function setPoint(which, p) {
@@ -328,7 +334,7 @@ function bindPoints() {
 }
 
 function onMapClick(latlng) {
-  if (!state.pick) return;
+  if (!state.pick) { openCrimePopup(latlng); return; }
   setPoint(state.pick, { lat: latlng.lat, lon: latlng.lng, label: S.pointPicked(latlng.lat, latlng.lng) });
 }
 
@@ -658,6 +664,123 @@ async function updateAccidents() {
   }
 }
 
+// ---------- 治安の参考（窃盗 7 手口の町ごとの件数）。ルートの計算には使わない ----------
+const crime = createCrimeStore();
+let crimeSeq = 0, crimePointSeq = 0, crimePopupSeq = 0;
+
+function fillCrimeLegend(year) {
+  $("#crime-legend-title").textContent = S.crimeLegendTitle(year);
+  const item = (color, opacity, text) => {
+    const li = document.createElement("li");
+    const box = document.createElement("span");
+    box.className = "crime-swatch";
+    box.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("i");
+    fill.style.background = color;
+    fill.style.opacity = String(opacity);
+    box.append(fill);
+    li.append(box, text);
+    return li;
+  };
+  $("#crime-legend").replaceChildren(
+    ...CRIME_COLORS.map((c, i) => item(c, CRIME_OPACITY[i], S.crimeBand(CRIME_BANDS[i - 1] ?? null, CRIME_BANDS[i] ?? null))),
+    item(CRIME_NO_DATA, CRIME_NO_DATA_OPACITY, S.crimeNoDataLegend));
+}
+
+async function updateCrime() {
+  const on = state.settings.crime;
+  const seq = ++crimeSeq;
+  const hint = $("#crime-hint");
+  const say = (text) => { hint.textContent = text; hint.hidden = !text; };
+  $("#crime-box").hidden = !on;
+  if (!on) { view.setCrime(null); return; }
+  try {
+    say(S.crimeLoading);
+    const ix = await crime.index();
+    if (seq !== crimeSeq) return;
+    fillCrimeLegend(ix.year);
+    if (view.map.getZoom() < CRIME_MIN_ZOOM) { view.setCrime(null); say(S.crimeZoomHint); return; }
+    const b = view.map.getBounds();
+    const towns = await crime.towns(crimeTiles(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()));
+    if (seq !== crimeSeq) return;
+    view.setCrime(towns, crimeBand);
+    say("");
+  } catch (err) {
+    if (seq !== crimeSeq) return;
+    console.error("crime failed:", err);
+    view.setCrime(null);
+    say(S.crimeFailed);
+  }
+}
+
+// 1 つの町の説明。[見出し, 文, ...]
+function crimeLines(ix, t) {
+  if (!t) return [S.crimeNowhere];
+  const pref = ix.prefs[t.pref];
+  if (!t.counts) return [t.city, S.crimeNoData(pref, ix.year)];
+  const out = [S.crimeTown(t), S.crimeTotal(ix.year, t.total)];
+  if (t.total) {
+    out.push(S.crimeBreakdown(t.counts.map((n, i) => [S.crimeKinds[i], n]).filter(([, n]) => n)));
+    if (t.total > CRIME_FEW) out.push(S.crimeDensity(t.total / t.km2));
+  }
+  if (t.unplaced) out.push(S.crimeUnplaced(t.city, t.unplaced));
+  const lack = ix.unpublished.filter(([p]) => p === t.pref).map(([, k]) => S.crimeKinds[k]);
+  if (lack.length) out.push(S.crimeUnpublished(pref, lack));
+  return out;
+}
+
+async function openCrimePopup(latlng) {
+  const seq = ++crimePopupSeq;
+  if (!state.settings.crime || view.map.getZoom() < CRIME_MIN_ZOOM) return;
+  try {
+    const [ix, t] = await Promise.all([crime.index(), crime.townAt(latlng.lat, latlng.lng)]);
+    if (seq !== crimePopupSeq || !state.settings.crime || state.pick) return;
+    const box = document.createElement("div");
+    box.className = "acc-popup";
+    const [head, ...rest] = crimeLines(ix, t);
+    const b = document.createElement("b");
+    b.textContent = head;
+    const p = document.createElement("p");
+    p.append(b);
+    box.append(p, ...rest.map((x) => line(x)));
+    view.showPopup(latlng, box);
+  } catch (err) {
+    console.error("crime popup:", err); // 読めないことは #crime-hint で知らせている
+  }
+}
+
+// 出発地・目的地の町の件数（チェックを入れているときだけ）
+async function updateCrimePoints() {
+  const seq = ++crimePointSeq;
+  const list = $("#crime-points");
+  const pts = ["from", "to"].filter((w) => state.points[w]);
+  if (!state.settings.crime || !pts.length) { list.replaceChildren(); return; }
+  try {
+    const ix = await crime.index();
+    const towns = await Promise.all(pts.map((w) => crime.townAt(state.points[w].lat, state.points[w].lon)));
+    if (seq !== crimePointSeq) return;
+    list.replaceChildren(...towns.map((t, i) => {
+      const li = document.createElement("li");
+      const b = document.createElement("b");
+      b.textContent = S.crimePoint[pts[i]];
+      li.append(b, " ", crimeLines(ix, t).join(" / "));
+      return li;
+    }));
+  } catch (err) {
+    if (seq !== crimePointSeq) return;
+    console.error("crime points:", err);
+    list.replaceChildren();
+  }
+}
+
+function setCrimeOn(on) {
+  state.settings = { ...state.settings, crime: on };
+  if (!saveSettings(state.settings)) showError(S.settingsNotSaved);
+  if (!on) view.map.closePopup();
+  updateCrime();
+  updateCrimePoints();
+}
+
 // ---------- 事故の吹き出しと詳しい内容 ----------
 const details = new DetailStore();
 
@@ -749,7 +872,7 @@ async function start() {
     // ルート全体を入れるとき、上に重ねた文の下から使う
     topInset: () => Math.max(0, $(".map-overlays").getBoundingClientRect().bottom - $("#map").getBoundingClientRect().top),
     view: loadView(),
-    onMove: () => { saveView(view.getView()); updateAccidents(); },
+    onMove: () => { saveView(view.getView()); updateAccidents(); updateCrime(); },
     accidentPopup,
   });
   renderSettings();
@@ -761,6 +884,8 @@ async function start() {
   $("#about-changelog").addEventListener("toggle", (e) => { if (e.target.open) loadChangelog(); });
   $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
   for (const id of ["#acc-fatal", "#acc-injury"]) $(id).addEventListener("change", updateAccidents);
+  $("#crime-on").addEventListener("change", (e) => setCrimeOn(e.target.checked));
+  updateCrime();
   setStatus(S.loadingData);
   try {
     state.meta = await ask({ type: "init" });

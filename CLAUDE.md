@@ -12,6 +12,7 @@ uv run python -m tools.build.build_data [--pbf PATH] [--area kanagawa] [--out DI
                                                  # 作業の場所 = 環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる
 uv run python -m tools.build.build_data --regions 5339,5239 [--margin 0.05] [--out DIR] [--stage-only|--finish-only] [--in-process] [--unattached-limit 0.10]
 uv run python -m tools.build.build_data --all-in-pbf    # 1 次区画（地域）ごとに作り、成分の番号を全体でそろえる（下の「地域ごとの工程」）
+python3 -m tools.build.crime [--fetch] [--prefs 14]   # 治安の参考（窃盗 7 手口）。--fetch で元のファイルを取り、無しで crime.json と crime/<版>/ を作る（docs/crime-data-format.md）
 tools/fetch_osm.sh kanto                         # Geofabrik の PBF を <作業の場所>/raw/osm/ に取る（MD5 を照合。全国は japan）
 tools/deploy-data.sh [--stage]                   # <作業の場所>/data/ をデータ用の Pages（anzennavi-data）へ出す
 npm test                                         # node --test tests/js/*.test.mjs（ディレクトリ指定は不可）
@@ -36,6 +37,10 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 2 つの地域だけで作ると、その 2 つの間の境しか確かめられない（作らない地域へはみ出した辺の端は「地域の外」の節点として足す）。
 - `places.json.gz` は `--area` のときだけ作る（`--regions` では作らない。全国は `--places-only --area japan`）。住所は `python3 -m tools.build.addresses`（国土交通省の位置参照情報 `<作業の場所>/raw/isj/R7/` → `addr.json` と `addr/<版>/`）。
 
+### 治安の参考（窃盗 7 手口、1.14.0）
+
+都道府県警察の犯罪オープンデータ（町丁目の名前まで。座標なし）→ `crime.py` が国勢調査の町の境界に名前で合わせる → `crime/<版>/<区画>.json.gz`（1 次メッシュの 4 分の 1）→ `crime.js`（読み込み・色の段・町の引き当て）→ `map.js` `setCrime`（ルートと事故の下の層）。既定はオフ（設定 `crime`）。**ルートの計算には入れない**。件数だけを出し、「危ない町」とは書かない。データの無い県は灰色（0 件と区別する）。取得元は `crime_sources.json`。
+
 ## 守ること
 
 - 事実だけでルートを出す: 重さは事故の地点・種類・程度だけ。道の種類による罰や交通量の補正は入れない。本票は死亡・負傷の 2 区分だけなので、死亡を重く数えるだけにする。
@@ -47,5 +52,5 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 元データ・途中のファイル・出力は作業の場所（`/Volumes/4TB/SafeRoute/`、`SAFEROUTE_WORK`）に置く。リポジトリの `data/raw`・`build/data` は使わない。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js`。上げるときは `public/sw.js` の `VERSION`（変えないと使っている人に新しい版が届かない）、`CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` と `tests/js/sw.test.mjs` が確かめる。`public/` にファイルを足したら `sw.js` の `SHELL_FILES` にも足す。
-- 使う人の位置も検索語も送らない。地名・駅・施設の検索は `places.json.gz` を端末の中で引く（`places.js`）、住所は `addr/` を引く（`address.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイル・事故の詳細のファイル・住所の街区のファイルの取得（データの配信元。どの区画・市区町村かは届く）だけ。例外は、車のときに使う人が自分で押す「Googleマップで渋滞込みの時間を見る」（`gmaps.js`、Maps URLs。出発地・目的地・経由地の座標が Google に渡る）。
+- 使う人の位置も検索語も送らない。地名・駅・施設の検索は `places.json.gz` を端末の中で引く（`places.js`）、住所は `addr/` を引く（`address.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイル・事故の詳細のファイル・住所の街区のファイル・治安の参考の区画のファイルの取得（データの配信元。どの区画・市区町村かは届く）だけ。例外は、車のときに使う人が自分で押す「Googleマップで渋滞込みの時間を見る」（`gmaps.js`、Maps URLs。出発地・目的地・経由地の座標が Google に渡る）。
 - 一度読んだデータは `sw.js` が端末に残す（README「端末に残すデータ」）。地理院タイルは残さない。手元では `?sw=1` を付けたときだけ動く。

@@ -29,6 +29,8 @@ export function normalizeSettings(raw) {
     conditions: isByte(r.conditions) ? r.conditions : 255,
     // 曜日は 1.9 までの設定には無いので、すべて選んだ状態
     days: isByte(r.days) ? r.days : ALL_DAYS,
+    // 治安の参考（窃盗 7 手口）を地図に出すか
+    crime: r.crime === true,
   };
 }
 

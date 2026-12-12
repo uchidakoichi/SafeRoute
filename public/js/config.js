@@ -51,6 +51,11 @@ export const ACCIDENT_MIN_ZOOM = 14;
 // 死亡事故だけは、全国のまとめ（fatal.json.gz）を使ってもっと広い地図でも出す（12 = 目盛りが約 3 km）
 export const FATAL_MIN_ZOOM = 12;
 export const ACCIDENT_MAX_MESHES = 12;
+// 治安の参考（窃盗 7 手口）。町を塗る最小の拡大、色の段の区切り（1 km² あたりの 1 年の件数）、
+// いちばん薄い段までにする件数（偶然の 1〜2 件で、小さい町が濃く見えないように）。自主基準
+export const CRIME_MIN_ZOOM = 12;
+export const CRIME_BANDS = [10, 30, 100, 300];
+export const CRIME_FEW = 2;
 // 初めて開いたときの地図（日本全体）
 export const DEFAULT_VIEW = { lat: 36.5, lon: 138.0, zoom: 5 };
 // ルート上の注意地点（spots.js）。道のりで SPOT_GAP_M 以内に続く事故を 1 か所にまとめ、1 か所は SPOT_MAX_M までにする。
