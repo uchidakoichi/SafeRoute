@@ -269,7 +269,7 @@ function setPoint(which, p) {
   state.points[which] = p;
   state.pick = null;
   renderPoints();
-  if (state.points.from && state.points.to && state.ready) runSearch();
+  if (state.points.from && state.points.to && state.ready) runSearch({ reveal: true });
   else { searchSeq++; clearResult(); }
 }
 
@@ -291,7 +291,7 @@ function bindPoints() {
     const { from, to } = state.points;
     state.points = { from: to, to: from };
     renderPoints();
-    if (state.points.from && state.points.to && state.ready) runSearch();
+    if (state.points.from && state.points.to && state.ready) runSearch({ reveal: true });
   });
 }
 
@@ -439,7 +439,9 @@ function setBusy(on) {
   }, 1000);
 }
 
-async function runSearch() {
+// reveal: 出発地・目的地を決めて探したとき。結果が出たら安全重視度のつまみまで送る（次に触る所）。
+// 設定やつまみを変えて探し直したときは、使う人が触っている場所から動かさない。
+async function runSearch({ reveal = false } = {}) {
   const { from, to } = state.points;
   if (!state.ready) return;
   if (!from || !to) { searchSeq++; setBusy(false); clearResult(); setStatus(S.needPoints); return; }
@@ -474,6 +476,15 @@ async function runSearch() {
   if (seq !== searchSeq) return; // 後から出した探索がある
   setBusy(false);
   showResult(r);
+  if (reveal && r.status === "ok") revealSafety();
+}
+
+function revealSafety() {
+  const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 入力欄の枠（.panel）だけを動かす。scrollIntoView はページ全体まで動かし、見出しが隠れることがある
+  const panel = $(".panel");
+  const top = $(".safety").getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - 8;
+  panel.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
 }
 
 function showResult(r) {
@@ -645,7 +656,7 @@ async function start() {
   renderPoints();
   bindSettings();
   bindPoints();
-  $("#find").addEventListener("click", runSearch);
+  $("#find").addEventListener("click", () => runSearch({ reveal: true }));
   $("#about-open").addEventListener("click", openAbout);
   $("#about-changelog").addEventListener("toggle", (e) => { if (e.target.open) loadChangelog(); });
   $("#error-close").addEventListener("click", () => { $("#error").hidden = true; });
