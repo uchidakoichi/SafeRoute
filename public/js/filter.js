@@ -1,4 +1,4 @@
-// 時間帯・天候の絞り込み。DOM に触れない（Worker でも動く）。
+// 事故の種類・時間帯・天候の絞り込み。DOM に触れない（Worker でも動く）。
 // conditions は TIME_BITS と WEATHER_BITS を合わせた印（config.js）。事故の cond も同じ印（区画ファイルの accCond）。
 import { ALL_CONDITIONS, TIME_MASK, WEATHER_MASK } from "./config.js";
 
@@ -16,4 +16,15 @@ export function condMatches(cond, conditions) {
   if (t !== TIME_MASK && (cond & t) === 0) return false;
   if (w !== WEATHER_MASK && (cond & w) === 0) return false;
   return true;
+}
+
+const ALL_CATEGORIES = 7; // CATEGORY の 3 つすべて
+
+// 件数と地図の点に使う絞り込み。(cats, cond) => 合うか を返す。
+// 種類か時間帯・天候を 1 つも選んでいなければ、絞らずにすべての事故にする
+export function accidentFilter(categories, conditions = ALL_CONDITIONS) {
+  const on = categories && hasConditions(conditions);
+  const cmask = on ? categories : ALL_CATEGORIES;
+  const conds = on ? conditions : ALL_CONDITIONS;
+  return (cats, cond) => (cats & cmask) !== 0 && condMatches(cond, conds);
 }

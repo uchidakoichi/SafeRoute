@@ -2,7 +2,7 @@
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES } from "./config.js";
-import { condMatches, hasConditions } from "./filter.js";
+import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
 import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
@@ -210,11 +210,11 @@ function renderSettings() {
 }
 
 function setSettings(next) {
-  const condChanged = next.conditions !== state.settings.conditions;
+  const filterChanged = next.conditions !== state.settings.conditions || next.categories !== state.settings.categories;
   state.settings = next;
   if (!saveSettings(next)) showError(S.settingsNotSaved);
   renderSettings();
-  if (condChanged) updateAccidents();
+  if (filterChanged) updateAccidents();
   if (state.points.from && state.points.to && state.ready) runSearch();
 }
 
@@ -562,9 +562,9 @@ async function updateAccidents() {
     const res = await ask({ type: "accidents", codes });
     if (seq !== accSeq) return;
     state.accVersion = res.dataVersion;
-    // 地図の点は時間帯・天候で絞る（種類では絞らない。どの種類の事故も見られるように）
-    const cond = state.settings.conditions;
-    view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && condMatches(a[6], cond)), res.dataVersion);
+    // 地図の点は、件数と同じく種類・時間帯・天候で絞る
+    const matches = accidentFilter(state.settings.categories, state.settings.conditions);
+    view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && matches(a[3], a[6])), res.dataVersion);
     view.showAccidentLayer(true);
     hint.hidden = true;
   } catch (err) {
