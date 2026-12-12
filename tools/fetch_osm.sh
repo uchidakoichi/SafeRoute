@@ -40,7 +40,7 @@ for r in "$@"; do
     fi
     mv "$f.part" "$f"
     mv "$f.md5.new" "$f.md5"
-    echo "$r: 取り直した（MD5 一致 $got）"
+    echo "$r: 取り直した（MD5 一致 ${got}）"
     continue
   fi
   if [ -f "$f" ] && [ -f "$f.md5" ]; then
