@@ -152,10 +152,6 @@ function fillText() {
   $("#version").textContent = S.versionLabel(VERSION);
   $("#about-open").textContent = S.aboutOpen;
   $("#help-link").textContent = S.helpLink;
-  $("#privacy-link").textContent = S.privacyLink;
-  $("#about-privacy").textContent = S.privacyLink;
-  $("#home-link").textContent = S.homeScreenLink;
-  $("#guide-link").textContent = S.guideLink;
   $("#about-title").textContent = S.aboutTitle;
   $("#about-sources-heading").textContent = S.sourcesHeading;
   $("#about-sources").innerHTML = [S.attrNpa, S.attrOsm, S.attrIsj, S.attrCrime, S.attrGsi, S.attrLeaflet].map((t) => `<li>${t}</li>`).join("")
