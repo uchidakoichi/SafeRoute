@@ -194,6 +194,13 @@
   {"pref": 22, "kind": "zidouhanbaikinerai", "url": "https://www.pref.shizuoka.jp/police/_res/projects/project_police/_page_/002/001/145/shizuoka_2025zidouhanbaikinerai.csv"},
   {"pref": 22, "kind": "zidousyatou", "url": "https://www.pref.shizuoka.jp/police/_res/projects/project_police/_page_/002/001/145/shizuoka_2025zidousyatou.csv"},
   {"pref": 22, "kind": "zitensyatou", "url": "https://www.pref.shizuoka.jp/police/_res/projects/project_police/_page_/002/001/145/shizuoka_2025zitensyatou.csv"},
+  {"pref": 23, "kind": "buhinnerai", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "hittakuri", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "ootobaitou", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "syazyounerai", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "zidouhanbaikinerai", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "zidousyatou", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
+  {"pref": 23, "kind": "zitensyatou", "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html"},
   {"pref": 24, "kind": "buhinnerai", "url": "https://www.police.pref.mie.jp/safety_info/op_data/mie_2025buhinnerai.csv"},
   {"pref": 24, "kind": "hittakuri", "url": "https://www.police.pref.mie.jp/safety_info/op_data/mie_2025hittakuri.csv"},
   {"pref": 24, "kind": "ootobaitou", "url": "https://www.police.pref.mie.jp/safety_info/op_data/mie_2025ootobaitou.csv"},
@@ -372,7 +379,6 @@
   {"pref": 45, "kind": "hittakuri", "page": "https://data.bodik.jp/dataset/450006_1069"}
  ],
  "noData": [
-  {"pref": 8, "page": "https://www.pref.ibaraki.jp/kenkei/a01_safety/statistics/opendata.html", "why": "2025 年の公開なし（平成30年・令和元年だけ）"},
-  {"pref": 23, "page": "https://www.pref.aichi.jp/police/anzen/toukei/opendata/seian-s/crimeopendata.html", "why": "公開されているが、自動では取れない（手で <作業の場所>/raw/crime/2025/ に置けば使う）"}
+  {"pref": 8, "page": "https://www.pref.ibaraki.jp/kenkei/a01_safety/statistics/opendata.html", "why": "2025 年の公開なし（平成30年・令和元年だけ）"}
  ]
 }

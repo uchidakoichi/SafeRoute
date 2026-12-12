@@ -532,7 +532,14 @@ def raw_dirs(work, year):
 
 def fetch(src, work):
     cdir, bdir = raw_dirs(work, src["year"])
-    jobs = [(f["url"], os.path.join(cdir, "%02d_%s.csv" % (f["pref"], f["kind"]))) for f in src["files"]]
+    jobs = []
+    for f in src["files"]:
+        path = os.path.join(cdir, "%02d_%s.csv" % (f["pref"], f["kind"]))
+        if "url" in f:
+            jobs.append((f["url"], path))
+        elif not os.path.exists(path):
+            # 自動の取得を拒むサイト。ブラウザで保存して置く
+            print("手で置く: %s （%s から保存）" % (path, f["page"]))
     jobs += [(ESTAT_URL % p, os.path.join(bdir, "r2ka%02d.zip" % p)) for p in range(1, 48)]
     for url, path in jobs:
         if os.path.exists(path):

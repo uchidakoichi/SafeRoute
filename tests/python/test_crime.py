@@ -139,7 +139,7 @@ class FileTest(unittest.TestCase):
         self.assertEqual(len(have), len(set(have)))
         none = {x["pref"] for x in s["noData"]}
         self.assertEqual(set(have), {(p, k) for p in range(1, 48) if p not in none for k in crime.KINDS})
-        self.assertTrue(all(re.match("https://", x["url"]) for x in s["files"]))
+        self.assertTrue(all(re.match("https://", x.get("url") or x["page"]) for x in s["files"]))
 
 
 if __name__ == "__main__":
