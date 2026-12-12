@@ -203,6 +203,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .notes { margin: 0.4rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
 
 .acc-row { margin: 0.6rem 0; }
+.acc-heading { margin: 0; font-weight: bold; }
 .legend { margin: 0.2rem 0 0; font-size: 0.9rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; }
 .legend .check { align-items: center; gap: 0.35rem; margin-right: 0.6rem; }
 .legend .check input { margin-top: 0; }
