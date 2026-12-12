@@ -47,7 +47,7 @@
   .leaflet-bar a.leaflet-disabled { background: #1a201d; color: #667; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bg); color: var(--fg); }
   .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
-  .leaflet-control-scale-line { background: rgba(22, 28, 25, 0.8); color: var(--fg); border-color: #aaa; }
+  .leaflet-control-scale-line { background: rgba(22, 28, 25, 0.8); color: var(--fg); border-color: #000; text-shadow: none; } /* Leaflet の白い影を消す（文字が二重に見える） */
   .leaflet-container .leaflet-control-attribution { color: var(--fg); }
   .leaflet-container a { color: var(--accent); }
 }
