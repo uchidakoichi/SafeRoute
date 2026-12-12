@@ -139,6 +139,22 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 button[aria-pressed="true"] { background: var(--sel-bg); border-color: var(--accent); font-weight: bold; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .btns button { flex: 1 1 8em; }
+/* ボタンの形のリンク（外のページを開く） */
+.btn-link-out {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--btn-line);
+  border-radius: 8px;
+  background: var(--btn-bg);
+  color: var(--fg);
+  text-align: center;
+  text-decoration: none;
+}
+.btn-link-out:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gmaps { margin: 0.8rem 0; }
 .search-label { display: block; font-size: 0.9rem; margin-bottom: 0.2rem; }
 .search-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .search-input {

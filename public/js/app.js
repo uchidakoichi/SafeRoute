@@ -5,6 +5,7 @@ import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
 import { createFatalLoader } from "./fatal.js";
+import { googleMapsUrl } from "./gmaps.js";
 import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
@@ -110,6 +111,8 @@ function fillText() {
   $("#safety-max-label").textContent = S.safetyMax;
   $("#safety").max = String(SAFETY_STEPS.length - 1);
   $("#safety-help").textContent = S.safetyHelp;
+  $("#gmaps-link").textContent = S.gmapsOpen;
+  $("#gmaps-help").textContent = S.gmapsHelp;
   $("#detour-label").textContent = S.detourLabel;
   $("#detour-help").textContent = S.detourHelp;
   $("#detour").replaceChildren(...DETOUR_STEPS.map((x) => {
@@ -535,6 +538,12 @@ function showResult(r) {
     : [[S.summaryShortest, S.summaryShortestLine, "swatch-shortest", r.shortest],
        [S.summarySafer, S.summarySaferLine, "swatch-safer", safer]]);
   view.showRoutes(r.shortest.latlngs, safer.latlngs, same);
+  // 車だけ: 渋滞込みの時間は、避けるルートに寄せる経由地を付けて Google マップで見てもらう
+  $("#gmaps").hidden = mode !== "car";
+  if (mode === "car") {
+    const { from, to } = state.points;
+    $("#gmaps-link").href = googleMapsUrl(from, to, r.waypoints);
+  }
   const s = state.settings;
   if (!s.categories) addNote(S.noCategories);
   else if (!hasConditions(conditionsOf(s))) addNote(S.noConditions);
