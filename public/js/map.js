@@ -117,19 +117,16 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       if (accVersion !== version) { accidentLayer.clearLayers(); accMarkers.clear(); accVersion = version; }
       const pad = map.getBounds().pad(0.5);
       const keep = new Set();
-      // 負傷を先に、死亡を上に描く
-      for (const sev of [2, 1]) {
-        for (const a of accidents) {
-          if (a[4] !== sev || !pad.contains([a[0], a[1]])) continue;
-          keep.add(a[5]);
-          if (accMarkers.has(a[5])) continue;
-          const m = L.circleMarker([a[0], a[1]], {
-            ...(sev === 1 ? STYLE.fatal : STYLE.injury), renderer, interactive: accidentsInteractive,
-          });
-          m._accident = a;
-          accMarkers.set(a[5], m);
-          accidentLayer.addLayer(m);
-        }
+      for (const a of accidents) {
+        if (!pad.contains([a[0], a[1]])) continue;
+        keep.add(a[5]);
+        if (accMarkers.has(a[5])) continue;
+        const m = L.circleMarker([a[0], a[1]], {
+          ...(a[4] === 1 ? STYLE.fatal : STYLE.injury), renderer, interactive: accidentsInteractive,
+        });
+        m._accident = a;
+        accMarkers.set(a[5], m);
+        accidentLayer.addLayer(m);
       }
       for (const [id, m] of accMarkers) {
         if (!keep.has(id)) { accidentLayer.removeLayer(m); accMarkers.delete(id); }
@@ -140,8 +137,10 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       if (popup && popup.isOpen() && popup.getContent() === content) popup.update();
     },
     showAccidentLayer(on) {
-      if (on) accidentLayer.addTo(map);
-      else accidentLayer.remove();
+      if (!on) { accidentLayer.remove(); return; }
+      accidentLayer.addTo(map);
+      // 後から足した負傷の点が、先に出ていた死亡の点を隠さないように、死亡をいつも一番上に描く
+      for (const m of accMarkers.values()) if (m._accident[4] === 1) m.bringToFront();
     },
   };
 }
