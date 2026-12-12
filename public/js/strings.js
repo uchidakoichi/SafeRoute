@@ -214,6 +214,7 @@ export const S = {
   helpLink: "使い方",
   homeScreenLink: "ホーム画面に追加して使う",
   guideLink: "考え方と計算方法",
+  privacyLink: "プライバシーポリシー",
   aboutHelp: "使い方・よくある質問（ヘルプ）",
   feedbackHeading: "ご意見・不具合の報告",
   feedbackX: "X（旧Twitter）のダイレクトメッセージ: @uchidakoichi",

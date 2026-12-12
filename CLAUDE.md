@@ -52,5 +52,6 @@ npx wrangler pages deploy                        # Cloudflare Pages（anzennavi.
 - 元データ・途中のファイル・出力は作業の場所（`/Volumes/4TB/SafeRoute/`、`SAFEROUTE_WORK`）に置く。リポジトリの `data/raw`・`build/data` は使わない。
 - `public/vendor/leaflet/` は npm の dist とバイト単位で同じに保つ（`.gitattributes` の `-text`）。手で直さない。
 - 版は `public/js/version.js`。上げるときは `public/sw.js` の `VERSION`（変えないと使っている人に新しい版が届かない）、`CHANGELOG.md` と `public/changelog.txt`（複製）も更新する。`tests/js/version.test.mjs` と `tests/js/sw.test.mjs` が確かめる。`public/` にファイルを足したら `sw.js` の `SHELL_FILES` にも足す。
+- 外へ送るもの・端末に残すものを変えるときは、その前に `public/privacy.html`（プライバシーポリシー）を直し、改定日を足す。
 - 使う人の位置も検索語も送らない。地名・駅・施設の検索は `places.json.gz` を端末の中で引く（`places.js`）、住所は `addr/` を引く（`address.js`）。外へ出るのは、地図タイルの取得（国土地理院）と、読んだ区画のファイル・事故の詳細のファイル・住所の街区のファイル・治安の参考の区画のファイルの取得（データの配信元。どの区画・市区町村かは届く）だけ。例外は、車のときに使う人が自分で押す「Googleマップで渋滞込みの時間を見る」（`gmaps.js`、Maps URLs。出発地・目的地・経由地の座標が Google に渡る）。
 - 一度読んだデータは `sw.js` が端末に残す（README「端末に残すデータ」）。地理院タイルは残さない。手元では `?sw=1` を付けたときだけ動く。

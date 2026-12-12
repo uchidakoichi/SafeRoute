@@ -152,6 +152,8 @@ function fillText() {
   $("#version").textContent = S.versionLabel(VERSION);
   $("#about-open").textContent = S.aboutOpen;
   $("#help-link").textContent = S.helpLink;
+  $("#privacy-link").textContent = S.privacyLink;
+  $("#about-privacy").textContent = S.privacyLink;
   $("#home-link").textContent = S.homeScreenLink;
   $("#guide-link").textContent = S.guideLink;
   $("#about-title").textContent = S.aboutTitle;
