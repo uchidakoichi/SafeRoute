@@ -39,7 +39,7 @@ KIND_NAMES = ("ひったくり", "車上ねらい", "部品ねらい", "自動�
 SOURCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "crime_sources.json")
 ESTAT_URL = ("https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=%02d"
              "&coordSys=1&format=shape&downloadType=5&datum=2011")
-SOURCE = ("都道府県警察「犯罪オープンデータ」（%d 年）、「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局、"
+SOURCE = ("都道府県警察「犯罪オープンデータ」（%s 年）、「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局、"
           "e-Stat https://www.e-stat.go.jp/ ）を加工して作成")
 # 自主基準: 形を簡単にするときに許すずれ（m）と、座標の細かさ（1e5 = 約 1 m）
 SIMPLIFY_M = 10.0
@@ -534,6 +534,8 @@ def fetch(src, work):
     cdir, bdir = raw_dirs(work, src["year"])
     jobs = []
     for f in src["files"]:
+        if f.get("year", src["year"]) != src["year"]:
+            continue  # 自動更新が取ったもの（<作業の場所>/raw/crime/<年>/ にある）
         path = os.path.join(cdir, "%02d_%s.csv" % (f["pref"], f["kind"]))
         if "url" in f:
             jobs.append((f["url"], path))
@@ -554,9 +556,47 @@ def fetch(src, work):
         time.sleep(1)
 
 
+def load_sources(work):
+    """crime_sources.json に、自動更新（tools/update）が見つけた新しい年のもの <作業の場所>/raw/crime/auto.json を重ねる。
+
+    auto.json: {"prefs": {都道府県の番号: {"year", "files": {手口: URL か保存したファイルの名前}, "missing": [見当たらない手口]}}}
+    返り値は crime_sources.json の形に、years（都道府県の番号 → 年。year と違うものだけ）を足したもの。
+    """
+    with open(SOURCES, encoding="utf-8") as f:
+        src = json.load(f)
+    src["years"] = {}
+    try:
+        with open(os.path.join(work, "raw", "crime", "auto.json"), encoding="utf-8") as f:
+            auto = json.load(f)["prefs"]
+    except FileNotFoundError:
+        return src
+    for p, a in auto.items():
+        p = int(p)
+        if a["year"] <= src["year"]:
+            continue  # リポジトリの一覧のほうが新しくなった
+        src["years"][p] = a["year"]
+        for k in ("files", "zero", "unpublished", "noData"):
+            src[k] = [x for x in src[k] if x["pref"] != p]
+        src["files"] += [{"pref": p, "kind": k, "url": u, "year": a["year"]} for k, u in a["files"].items()]
+        src["unpublished"] += [{"pref": p, "kind": k} for k in a["missing"]]
+    return src
+
+
+def isj_dir(work):
+    """位置参照情報の、いま使っている版の置き場所（版の名前は addr.json。無ければ R7）。"""
+    version = "R7"
+    try:
+        with open(os.path.join(work, "data", "addr.json"), encoding="utf-8") as f:
+            version = json.load(f)["version"]
+    except FileNotFoundError:
+        pass
+    d = os.path.join(work, "raw", "isj", version)
+    return d if os.path.isdir(d) else os.path.join(work, "raw", "isj", "R7")
+
+
 def run_pref(args):
     pref, src, work = args
-    cdir, bdir = raw_dirs(work, src["year"])
+    cdir, bdir = raw_dirs(work, src["years"].get(pref, src["year"]))
     bounds = list(read_boundaries(os.path.join(bdir, "r2ka%02d.zip" % pref)))
     files = {KINDS.index(k): os.path.join(cdir, "%02d_%s.csv" % (pref, k)) for k in KINDS}
     files = {k: p for k, p in files.items() if os.path.exists(p)}
@@ -564,7 +604,7 @@ def run_pref(args):
     kyoto = None
     if pref == 26:
         # 大字・町丁目レベルは zip の名前の終わりが b（街区レベルは a）
-        kyoto = kyoto_towns(glob.glob(os.path.join(work, "raw", "isj", "R7", "26000-*b.zip"))[0])
+        kyoto = kyoto_towns(glob.glob(os.path.join(isj_dir(work), "26000-*b.zip"))[0])
     cities, towns, stats = build_pref(pref, bounds, crimes, kyoto)
     return pref, bounds[0][0]["PREF_NAME"], cities, towns, stats, sorted(files)
 
@@ -578,8 +618,7 @@ def main(argv=None):
     ap.add_argument("--out", help="既定 <作業の場所>/data")
     args = ap.parse_args(argv)
     work = work_dir()
-    with open(SOURCES, encoding="utf-8") as f:
-        src = json.load(f)
+    src = load_sources(work)
     if args.fetch:
         fetch(src, work)
         return 0
@@ -606,8 +645,13 @@ def main(argv=None):
     missing = [[x["pref"], KINDS.index(x["kind"])] for x in src["unpublished"] if x["pref"] in names]
     total = sum(s["total"] for s in stats.values())
     lost = sum(s["unplaced"] for s in stats.values())
-    meta = {"formatVersion": FORMAT_VERSION, "version": time.strftime("%Y%m%d%H%M%S"), "year": src["year"],
-            "source": SOURCE % src["year"], "prefs": {str(p): n for p, n in names.items()}, "noData": no_data,
+    years = {p: src["years"].get(p, src["year"]) for p in names if p not in no_data} or {0: src["year"]}
+    year = Counter(years.values()).most_common(1)[0][0]
+    label = "%d" % year if len(set(years.values())) == 1 else "%d〜%d" % (min(years.values()), max(years.values()))
+    meta = {"formatVersion": FORMAT_VERSION, "version": time.strftime("%Y%m%d%H%M%S"), "year": year,
+            "years": {str(p): y for p, y in years.items() if y != year},
+            "byPref": {str(p): [s["total"], s["unplaced"]] for p, s in stats.items()},
+            "source": SOURCE % label, "prefs": {str(p): n for p, n in names.items()}, "noData": no_data,
             "unpublished": missing, "total": total, "unplaced": lost}
     tiles = make_tiles(done)
     size, big = write(tiles, meta, args.out or os.path.join(work, "data"))

@@ -28,6 +28,15 @@ export function parseCrimeIndex(d) {
   return d;
 }
 
+// その都道府県の件数の年（多くの都道府県と違う年のものは years にある）
+export const crimeYear = (ix, pref) => (ix.years && ix.years[pref]) || ix.year;
+
+// 使っている年の [最小, 最大]
+export function crimeYears(ix) {
+  const all = [ix.year, ...Object.values(ix.years || {})];
+  return [Math.min(...all), Math.max(...all)];
+}
+
 // 町: {id, name, pref, city, unplaced, counts（データの無い県は null）, total, km2, bbox: [南, 西, 北, 東], rings: [[[緯度, 経度], ...], ...]}
 export function parseCrimeTile(d) {
   if (!d || typeof d !== "object" || d.formatVersion !== 1) throw new DataError("dataFormatUnsupported", "crime tile");

@@ -1,4 +1,5 @@
 """範囲・年などの自主基準（設計者の判断。公式の根拠なし。公式の根拠がある値にはそう書く）。"""
+import json
 import os
 
 # 作業の場所（元データ・絞った PBF・出力）。外付けの SSD。環境変数 SAFEROUTE_WORK で変えられる（設計 §11）
@@ -44,7 +45,29 @@ SNAP_MIN_COMPONENT = 5000
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_FILES = 20000
 
-YEARS = range(2019, 2026)
+DEFAULT_YEARS = (2019, 2025)
+YEARS_ENV = "SAFEROUTE_YEARS"
+
+
+def accident_years():
+    """使う事故の年（range）。環境変数 SAFEROUTE_YEARS（「2020-2026」）、<作業の場所>/raw/npa/years.json（自動更新が、
+    新しい年で作ったデータを採り入れたときに書く）、既定の順。"""
+    text = os.environ.get(YEARS_ENV)
+    if text:
+        first, last = (int(x) for x in text.split("-"))
+    else:
+        try:
+            with open(os.path.join(work_path(), "raw", "npa", "years.json"), encoding="utf-8") as f:
+                d = json.load(f)
+            first, last = int(d["first"]), int(d["last"])
+        except FileNotFoundError:
+            first, last = DEFAULT_YEARS
+    if not 2019 <= first <= last < 2100:
+        raise ValueError("事故の年が変です: %s〜%s" % (first, last))
+    return range(first, last + 1)
+
+
+YEARS = accident_years()
 NPA_URL = "https://www.npa.go.jp/publications/statistics/koutsuu/opendata/{y}/honhyo_{y}.csv"
 
 # 辺の番号 = way ID × この値 + 区切りの最初の節点の、way の中での位置。位置がこれ以上なら止める。

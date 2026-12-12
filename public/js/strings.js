@@ -140,7 +140,7 @@ export const S = {
   // 治安の参考（窃盗 7 手口）
   crimeLabel: "治安の参考（窃盗7手口の町ごとの件数）を地図に出す",
   crimeKinds: ["ひったくり", "車上ねらい", "部品ねらい", "自動販売機ねらい", "自動車盗", "オートバイ盗", "自転車盗"],
-  crimeLegendTitle: (year) => `${year}年に警察が認知した件数（1 km²あたり）`,
+  crimeLegendTitle: ([a, b]) => (a === b ? `${a}年に警察が認知した件数（1 km²あたり）` : `1年間に警察が認知した件数（1 km²あたり。都道府県により${a}〜${b}年）`),
   crimeBand: (from, to) => (from === null ? `${to}件未満` : to === null ? `${from}件以上` : `${from}〜${to}件`),
   crimeNoDataLegend: "データなし",
   crimeNote: (few) => `塗っていない町は0件です。${few}件以下の町は、いちばん薄い色にしています。人や自転車の多い駅前などで多くなる数で、町の安全・危険の判定ではありません。ルートの計算には使っていません。地図を押すと、その町の内訳が出ます。`,
@@ -202,7 +202,7 @@ export const S = {
   attrOsm: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>（ODbL）',
   attrNpa: "出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成（公共データ利用規約 PDL1.0）",
   attrIsj: '<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">「位置参照情報ダウンロードサービス」（国土交通省）</a>を加工して作成（住所の検索）',
-  attrCrime: '都道府県警察「犯罪オープンデータ」（2025年）、<a href="https://www.e-stat.go.jp/" target="_blank" rel="noopener">「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）</a>を加工して作成（治安の参考。<a href="help.html#crime-sources">都道府県ごとの取得元</a>）',
+  attrCrime: '都道府県警察「犯罪オープンデータ」、<a href="https://www.e-stat.go.jp/" target="_blank" rel="noopener">「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）</a>を加工して作成（治安の参考。<a href="help.html#crime-sources">都道府県ごとの取得元</a>）',
   attrLeaflet: '<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>（BSD-2-Clause）',
   sourcesHeading: "出典",
   versionLabel: (v) => `版 ${v}`,

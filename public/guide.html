@@ -130,7 +130,7 @@
     <h2>先に読んでください</h2>
     <ul>
       <li>出てくるのは「安全な道」ではなく、<b>過去の記録の上で、人身事故が少なかった道</b>です。</li>
-      <li>使っているのは<b>2019〜2025年の人身事故の記録だけ</b>です。いまの工事・通行止め・天気・暗さ・混み具合は入っていません。</li>
+      <li>使っているのは<b><span data-fact="years">2019〜2025年</span>の人身事故の記録だけ</b>です。いまの工事・通行止め・天気・暗さ・混み具合は入っていません。</li>
       <li><b>事故の点が無い道でも、事故は起こりえます。</b>「記録が無い＝安全」ではありません。</li>
       <li>信号・標識・交通規則と、その場の状況に従ってください。通るかどうかの最終判断は、ご自身で行ってください。</li>
     </ul>
@@ -177,7 +177,7 @@
   <h2>使っている事故データ</h2>
   <div class="defs">
     <div><span class="sym">出所</span><span class="mean">警察庁「交通事故統計情報のオープンデータ」の<b>本票</b>（事故1件ごとの記録）</span></div>
-    <div><span class="sym">期間</span><span class="mean"><b>2019〜2025年</b>の7年分。全国で 2,182,298件</span></div>
+    <div><span class="sym">期間</span><span class="mean"><b><span data-fact="years">2019〜2025年</span></b>の<span data-fact="yearCount">7年分</span>。全国で約218万件（2026年12月のデータ）</span></div>
     <div><span class="sym">対象</span><span class="mean"><b>人身事故だけ</b>です。警察庁のオープンデータの対象が「人の死亡又は負傷を伴う事故」だけなので、物損事故は入れられません</span></div>
     <div><span class="sym">位置</span><span class="mean">本票に書かれた発生地点の緯度・経度（度分秒）をそのまま使います。位置の誤差の大きさは、データには書かれていません</span></div>
     <div><span class="sym">程度</span><span class="mean">本票の区分は<b>死亡と負傷の2つだけ</b>です。重傷と軽傷は区別できません</span></div>
@@ -234,7 +234,7 @@
     <b>なぜ 20m なのか。</b>記録の位置の誤差と、道の幅を見込んだ目安です（<b>公式の根拠はなく、設計者が決めた値</b>です）。
     <b>なぜ1本に決めないのか。</b>交差点の事故がどの道の上で起きたかは、点からは決められないためです。
   </p>
-  <p class="note">半径の中に道が無い事故は結び付きません。全国で 37,661件（全体の 1.7%）でした。これらは計算にも件数にも入りません。</p>
+  <p class="note">半径の中に道が無い事故は結び付きません。2026年12月のデータでは、全国で 37,661件（全体の 1.7%）でした。これらは計算にも件数にも入りません。</p>
 </section>
 
 <section id="route">
@@ -323,7 +323,7 @@ u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
     <div><span class="sym">いまの時間帯・天気・季節</span><span class="mean">自動では入れていません。<a href="#conditions">時間帯・曜日・天候で絞る</a>と、選んだ条件に起きた事故だけで避けられます。季節では絞れません</span></div>
     <div><span class="sym">物損事故・ヒヤリハット</span><span class="mean">入っていません。警察庁のオープンデータは人身事故の記録で、物損事故を1件ずつ公表している警察庁の資料も見つかりませんでした</span></div>
     <div><span class="sym">治安（窃盗の件数）</span><span class="mean">入れていません。公開されている場所が町の名前までで、道ごとには分からないためです。地図に重ねて<a href="help.html#crime">参考として見る</a>ことはできます</span></div>
-    <div><span class="sym">2019年より前・2026年以降</span><span class="mean">入っていません。その後に信号が付いた、道が直されたといった変化も反映していません</span></div>
+    <div><span class="sym"><span data-fact="yearFirst">2019年</span>より前・<span data-fact="yearNext">2026年</span>以降</span><span class="mean">入っていません。その後に信号が付いた、道が直されたといった変化も反映していません</span></div>
   </div>
 </section>
 
@@ -369,8 +369,8 @@ u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
   <ul class="note">
     <li>事故データ: 出典：警察庁ウェブサイト（<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener">交通事故統計情報のオープンデータ</a>）を加工して作成（公共データ利用規約 第1.0版）</li>
     <li>道路網・駅・バス停・施設・地名: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors（ODbL）</li>
-    <li>住所: 「位置参照情報ダウンロードサービス」（国土交通省）（<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">https://nlftp.mlit.go.jp/isj/</a>）を加工して作成（令和7年版）</li>
-    <li>治安の参考: 都道府県警察「犯罪オープンデータ」（2025年）と「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）を加工して作成（<a href="help.html#crime-sources">都道府県ごとの取得元</a>）</li>
+    <li>住所: 「位置参照情報ダウンロードサービス」（国土交通省）（<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">https://nlftp.mlit.go.jp/isj/</a>）を加工して作成</li>
+    <li>治安の参考: 都道府県警察「犯罪オープンデータ」（<span data-fact="crimeYears">2025年</span>）と「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）を加工して作成（<a href="help.html#crime-sources">都道府県ごとの取得元</a>）</li>
     <li>地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a></li>
   </ul>
   <p class="note">半径 20m・死亡事故の重み 3・安全重視度の段・遠回りの上限・速さなど、公式の根拠が無く設計者が決めた値の一覧と理由は、<a href="https://github.com/uchidakoichi/SafeRoute#自主基準" target="_blank" rel="noopener">ソースコードの説明（README の「自主基準」）</a>にあります。</p>
@@ -382,5 +382,6 @@ u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
 </footer>
 
 </div>
+<script type="module" src="js/facts.js"></script>
 </body>
 </html>
