@@ -1,11 +1,14 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN_ZOOM, FATAL_MIN_ZOOM, DAY_SHIFT } from "./config.js";
+import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN_ZOOM, FATAL_MIN_ZOOM, DAY_SHIFT,
+  SPOT_LIST_MAX } from "./config.js";
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
 import { createFatalLoader } from "./fatal.js";
 import { googleMapsUrl } from "./gmaps.js";
+import { topSpots } from "./spots.js";
+import { offlineSupported, registerOffline } from "./offline.js";
 import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
@@ -53,6 +56,7 @@ let view;
 let worker = null;
 let nextId = 1;
 const waiting = new Map();
+let renewWorker = false;
 
 function failAll(err) {
   for (const w of waiting.values()) w.reject(err);
@@ -60,6 +64,8 @@ function failAll(err) {
 }
 
 function ask(msg) {
+  if (renewWorker && worker && !waiting.size) { worker.terminate(); worker = null; }
+  if (!worker) renewWorker = false;
   if (!worker) {
     worker = new Worker("js/worker.js", { type: "module" });
     worker.onmessage = (e) => {
@@ -155,6 +161,9 @@ function fillText() {
   $("#about-close").textContent = S.aboutClose;
   $("#map").setAttribute("aria-label", S.mapLabel);
   $("#error-close").textContent = S.closeError;
+  $("#update-text").textContent = S.updateReady;
+  $("#update-apply").textContent = S.updateApply;
+  $("#spots-caution").textContent = S.spotsCaution;
 }
 
 // ---------- このアプリについて ----------
@@ -180,6 +189,7 @@ async function openAbout() {
     [S.aboutBuiltAt, meta && meta.builtAt ? meta.builtAt : S.aboutDataUnknown],
     [S.aboutOsm, meta && meta.osmTimestamp ? meta.osmTimestamp : S.aboutDataUnknown],
     [S.aboutGeo, await geoStatus()],
+    [S.aboutOffline, S.offlineStatus[!offlineSupported() ? "unsupported" : navigator.serviceWorker.controller ? "on" : "off"]],
   ];
   const list = $("#about-list");
   list.replaceChildren();
@@ -425,7 +435,7 @@ function addNote(text) {
   $("#result-notes").append(li);
 }
 
-// rows: [[名前, 線の説明, 線の CSS クラス, ルート], ...]。null で消す
+// rows: [[名前, 線の説明, 線の CSS クラス, ルート], ...]。null で消す。2 本あるときは、その差も出す
 function setSummary(rows) {
   const box = $("#map-summary");
   box.replaceChildren(...(rows || []).map(([name, lineText, cls, route]) => {
@@ -439,7 +449,49 @@ function setSummary(rows) {
     p.append(sw, b, " ", S.summaryRoute(S.km(route.distanceM), S.minutes(route.timeS), route.accidentCount, route.fatalCount));
     return p;
   }));
+  if (rows && rows.length === 2) {
+    const p = document.createElement("p");
+    const b = document.createElement("b");
+    b.textContent = S.summaryDiff;
+    p.className = "diff";
+    p.append(b, " ", S.summaryDiffText(rows[0][3], rows[1][3]));
+    box.append(p);
+  }
   box.hidden = !rows;
+}
+
+// 注意地点の一覧。はじめは事故の多い所だけ、ボタンで残りも出す
+function showSpots(spots, same) {
+  $("#spots-heading").textContent = S.spotsHeading(same, spots.length);
+  const fill = (shown) => {
+    const rest = spots.length - shown.length;
+    $("#spots-help").textContent = !spots.length ? S.spotsNone : rest ? S.spotsTop(shown.length) : S.spotsHelp;
+    $("#spots-more").hidden = !rest;
+    $("#spots-more").textContent = S.spotsMore(rest);
+    $("#spots-list").replaceChildren(...shown.map((s) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("aria-pressed", "false");
+      const part = (text, cls) => {
+        const el = document.createElement("span");
+        el.textContent = text;
+        el.className = cls;
+        return el;
+      };
+      const dot = part("", `dot ${s.fatal ? "dot-fatal" : "dot-injury"}`);
+      dot.setAttribute("aria-hidden", "true");
+      b.append(dot, part(S.spotWhere(s.fromM), "where"), part(S.spotWhat(s), "what"), part(S.spotKinds(s.kinds), "kinds"));
+      b.addEventListener("click", () => {
+        for (const x of $("#spots-list").querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
+        view.showSpot(s);
+      });
+      const li = document.createElement("li");
+      li.append(b);
+      return li;
+    }));
+  };
+  fill(topSpots(spots, SPOT_LIST_MAX));
+  $("#spots-more").onclick = () => fill(spots);
 }
 
 let searchSeq = 0;
@@ -554,6 +606,7 @@ function showResult(r) {
     if (same) addNote(S.sameRoute);
   }
   addNote(S.accidentsNote);
+  showSpots(r.spots, same);
   $("#result").hidden = false;
 }
 
@@ -679,6 +732,18 @@ async function openDetail(a) {
 
 async function start() {
   fillText();
+  // 初めて開いたときの Worker は sw.js より先に動き始めていて、読んだデータが端末に残らない。次に頼むときに作り直す
+  if (offlineSupported() && !navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener("controllerchange", () => { renewWorker = true; }, { once: true });
+  }
+  registerOffline((apply) => {
+    $("#update").hidden = false;
+    $("#update-apply").onclick = () => {
+      $("#update-apply").disabled = true;
+      $("#update-apply").textContent = S.updateApplying;
+      apply();
+    };
+  }).catch((err) => console.error("service worker:", err)); // 使えなくても、今までどおり通信で動く
   view = createMap($("#map"), {
     onClick: onMapClick,
     // ルート全体を入れるとき、上に重ねた文の下から使う

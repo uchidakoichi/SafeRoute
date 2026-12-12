@@ -97,6 +97,11 @@ button, input { font: inherit; }
 .error p { margin: 0; flex: 1 1 12em; }
 .error button { min-height: 36px; padding: 0.2rem 0.7rem; }
 
+/* 新しい版の知らせ */
+.update { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; padding: 0.3rem 0.6rem; background: var(--sel-bg); border-left: 4px solid var(--accent); }
+.update p { margin: 0; flex: 1 1 12em; font-size: 0.9rem; }
+.update button { min-height: 36px; padding: 0.2rem 0.7rem; }
+
 .panel { padding: 0.5rem 0.75rem 1rem; }
 .group { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 0.6rem; padding: 0.4rem 0.6rem 0.6rem; min-width: 0; }
 .group legend { font-weight: bold; padding: 0 0.25rem; }
@@ -217,6 +222,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .detour { min-height: 44px; font: inherit; margin-top: 0.2rem; }
 .safety-ends { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); }
 .notes { margin: 0.4rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; }
+
+/* 注意地点の一覧 */
+.spots { margin: 0.8rem 0; }
+.spots h2 { font-size: 1rem; margin: 0; }
+.spots-list { list-style: none; margin: 0.3rem 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.spots-list button { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; width: 100%; text-align: left; background: var(--bg); }
+.spots-list button[aria-pressed="true"] { background: var(--sel-bg); }
+.spots-list .where { font-weight: bold; }
+.spots-list .kinds { font-size: 0.85rem; color: var(--muted); }
 
 .acc-row { margin: 0.6rem 0; }
 .acc-heading { margin: 0; font-weight: bold; }
