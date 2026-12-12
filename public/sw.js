@@ -3,7 +3,7 @@
 // ビルド工程が無いので、版とファイルの一覧はここに書く。tests/js/sw.test.mjs が version.js・public/ の中身と照らす。
 "use strict";
 
-const VERSION = "1.14.1";
+const VERSION = "1.14.2";
 const SHELL_FILES = [
   "./", "help.html", "guide.html", "changelog.txt", "manifest.webmanifest",
   "css/app.css", "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js",
