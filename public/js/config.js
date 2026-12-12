@@ -48,6 +48,8 @@ export const STORE_MAX_RAW_BYTES = 160000000;
 export const FLAG = { FOOT: 1, BIKE_FWD: 2, BIKE_BWD: 4, CAR_FWD: 8, CAR_BWD: 16 };
 // 事故の点を地図に出す最小の拡大（Leaflet の zoom）と、一度に読む区画の数の上限。自主基準
 export const ACCIDENT_MIN_ZOOM = 14;
+// 死亡事故だけは、全国のまとめ（fatal.json.gz）を使ってもっと広い地図でも出す（12 = 目盛りが約 3 km）
+export const FATAL_MIN_ZOOM = 12;
 export const ACCIDENT_MAX_MESHES = 12;
 // 初めて開いたときの地図（日本全体）
 export const DEFAULT_VIEW = { lat: 36.5, lon: 138.0, zoom: 5 };

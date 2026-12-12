@@ -38,6 +38,7 @@ from .config import (
     AREAS, ATTACH_RADIUS_M, MAX_FILE_BYTES, MAX_FILES, NPA_URL, PREF_CODES, READ_MARGIN_DEG, SNAP_MIN_COMPONENT,
     YEARS, WorkDirMissing, work_dir, work_path,  # noqa: F401（work_path はテストが見る）
 )
+from .fatal import write_fatal
 from .details import CODEBOOK_URL, CODEBOOK_YEARS, SUPP_URL, write_details
 from .meshout import FORMAT_VERSION, LimitError, meshes_in_bbox, written_mesh
 from .osm import build_graph
@@ -538,7 +539,8 @@ def main(argv=None):
         return 2
 
     def details(version_dir, codes, log):
-        return write_details(version_dir, npa_dir, YEARS, codes, books, MAX_FILE_BYTES, log)
+        return (write_details(version_dir, npa_dir, YEARS, codes, books, MAX_FILE_BYTES, log)
+                + write_fatal(version_dir, npa_dir, YEARS, codes, log))
 
     try:
         index = finish(stage_dirs, args.out, index, SNAP_MIN_COMPONENT, MAX_FILE_BYTES, MAX_FILES, dumps, extra,

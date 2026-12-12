@@ -52,6 +52,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
   - 事故の番号 = 本票の年 × 10,000,000 ＋ その年の本票のデータ行の番号（1 から）。全国で一意です。
   - 事故の表には、絞り込みに使う時間帯・天候の印と時刻（1.4.0 から）、曜日・祝日の印（1.10.0 から）も入ります。
   - `<dataVersion>/d/<区画コード>.json.gz` … 地点がその区画にある事故の、本票・補充票・高速票のすべての列（コードのまま）。事故の点をタップしたときだけ読みます（`tools/build/details.py`）。
+  - `<dataVersion>/fatal.json.gz` … 全国の死亡事故だけのまとめ。広い地図で死亡事故の地点を出すのに使います（`tools/build/fatal.py`。単独で作るときは `python3 -m tools.build.fatal`）。
   - `<dataVersion>/codes.json` … コードを言葉に直す表（警察庁のコード表から作る）。
   - `places.json` … 地名（`formatVersion` 1、下の節）。
 - 次のときは、何も書かずに終了コード 1 で止まります: 1 ファイルが 25 MiB 以上（区画は圧縮後の大きさ）・ファイル数が 20,000 を超える（[Cloudflare Pages の上限](https://developers.cloudflare.com/pages/platform/limits/)）、結び付かない事故が出す区画の事故の 1 割を超える、区切りの最初の節点の way の中での位置が 4096 以上（辺の番号が足りない。OSM の way は節点 2,000 個まで）。作業の場所が無いときは終了コード 2 で止まります。
@@ -105,7 +106,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 | 読む量の上限（距離によらない） | 56,000,000 バイト（`index.json` の値の合計、**圧縮後**）。超えたら「遠すぎる」。事故を避けるルートを探す途中で超えたときは、最短だけを出す | 40 km 以内でも、つながらない 2 点などで区画を読み続けないため。前の 128 MB（圧縮前）に当たる大きさ（設計 §11-2） | `public/js/config.js` `LONG_ROUTE.hardMaxBytes` |
 | 読んだ区画を捨てる量 | 新しい探索を始める前に、読んだ区画の圧縮前の合計が 160,000,000 バイトを超えていたら、読んだ区画を捨てて読み直しから | 端末のメモリを使い続けないため（設計 §11-5） | `public/js/config.js` `STORE_MAX_RAW_BYTES` |
 | 作業の場所 | `/Volumes/4TB/SafeRoute/`（環境変数 `SAFEROUTE_WORK` で変える）。`raw/osm`・`raw/npa` に元データ、`data/` に出力 | 全国分の元データ・途中のファイルが内蔵の SSD に入らないため、外付けの SSD（APFS、空き 3.5 TB。2026-12-08 確認）に置く（設計 §11） | `tools/build/config.py` `DEFAULT_WORK`・`tools/*.sh` |
-| 事故の点を出す拡大と区画数 | 地図の拡大が 14 以上のとき、見えている範囲に掛かる区画（12 まで）の事故だけ | 全国の事故を一度に読まないため | `public/js/config.js` `ACCIDENT_MIN_ZOOM`・`ACCIDENT_MAX_MESHES` |
+| 事故の点を出す拡大と区画数 | 負傷事故は地図の拡大が 14 以上のとき、見えている範囲に掛かる区画（12 まで）の分だけ。死亡事故は 12 以上 | 全国の事故を一度に読まないため。死亡事故は全国で 18,761 件と少なく、1 つの小さなファイル（`fatal.json.gz`）で足りるので広い地図でも出す | `public/js/config.js` `ACCIDENT_MIN_ZOOM`・`FATAL_MIN_ZOOM`・`ACCIDENT_MAX_MESHES` |
 | 初めて開いたときの地図 | 緯度 36.5・経度 138.0・拡大 5（日本全体）。2 回目からは前回の位置 | 全国向けの最初の画面として決めた | `public/js/config.js` `DEFAULT_VIEW` |
 | 対応範囲 | 全国の区画（`--all-in-pbf` で日本の PBF に入る 1 次区画すべて） | 区画の無いところ（海の上など）は「データがありません」と出す | `<作業の場所>/data/index.json` の区画の一覧 |
 | 区画ファイルの大きさの目安 | 圧縮後 8 MB 以下（止めるのは 25 MiB 以上のときだけ） | 経路 1 本で読む量の上限（48 MB）に、区画 1 つで近づかないための目安 | 目標値（コードでは確かめない） |

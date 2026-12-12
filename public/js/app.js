@@ -1,9 +1,10 @@
 // 画面の組み立て・イベント
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
-import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, DAY_SHIFT } from "./config.js";
+import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN_ZOOM, FATAL_MIN_ZOOM, DAY_SHIFT } from "./config.js";
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
+import { createFatalLoader } from "./fatal.js";
 import { meshCode } from "./mesh.js";
 import { loadSettings, saveSettings, withMode, loadView, saveView } from "./settings.js";
 import { createPlaceLoader, createRequestGuard } from "./places.js";
@@ -547,8 +548,9 @@ function showResult(r) {
   $("#result").hidden = false;
 }
 
-// ---------- 事故の点（拡大したとき、見えている区画の分だけ） ----------
+// ---------- 事故の点（拡大したとき、見えている区画の分だけ。死亡事故は広い地図でも出す） ----------
 let accSeq = 0;
+const loadFatal = createFatalLoader();
 
 async function updateAccidents() {
   // 死亡・負傷のチェックで選ぶ（事故の a[4]: 1 死亡、2 負傷）。両方外すと何も読まず、何も出さない
@@ -556,30 +558,36 @@ async function updateAccidents() {
   const hint = $("#acc-hint");
   const seq = ++accSeq;
   if (!(sevOn[1] || sevOn[2]) || !state.ready) { view.showAccidentLayer(false); hint.hidden = true; return; }
-  if (!view.canShowAccidents()) {
+  const zoom = view.map.getZoom();
+  const off = (text) => {
     view.showAccidentLayer(false);
-    hint.textContent = S.accidentZoomHint;
+    hint.textContent = text;
     hint.hidden = false;
-    return;
-  }
-  const codes = visibleMeshCodes(view.map.getBounds(), ACCIDENT_MAX_MESHES);
-  if (!codes) {
-    view.showAccidentLayer(false);
-    hint.textContent = S.accidentTooWide;
-    hint.hidden = false;
-    return;
-  }
+  };
+  const wide = zoom < ACCIDENT_MIN_ZOOM;
+  if (zoom < FATAL_MIN_ZOOM || (wide && !sevOn[1])) { off(S.accidentZoomHint); return; }
+  // 広い地図と、死亡事故だけを選んだときは、道路の入った区画ファイルを読まずに全国の死亡事故のまとめを使う
+  const fatalOnly = wide || !sevOn[2];
+  const codes = fatalOnly ? null : visibleMeshCodes(view.map.getBounds(), ACCIDENT_MAX_MESHES);
+  if (!fatalOnly && !codes) { off(S.accidentTooWide); return; }
   hint.textContent = S.accidentLoading;
   hint.hidden = false;
   try {
-    const res = await ask({ type: "accidents", codes });
+    let res;
+    if (fatalOnly) {
+      const version = state.accVersion || state.meta.dataVersion;
+      res = { dataVersion: version, accidents: await loadFatal(version) };
+    } else {
+      res = await ask({ type: "accidents", codes });
+    }
     if (seq !== accSeq) return;
     state.accVersion = res.dataVersion;
     // 地図の点は、件数と同じく種類・時間帯・天候・曜日で絞る
     const matches = accidentFilter(state.settings.categories, conditionsOf(state.settings));
     view.setAccidents(res.accidents.filter((a) => sevOn[a[4]] && matches(a[3], a[6])), res.dataVersion);
     view.showAccidentLayer(true);
-    hint.hidden = true;
+    hint.textContent = S.injuryZoomHint;
+    hint.hidden = !(wide && sevOn[2]);
   } catch (err) {
     if (seq !== accSeq) return;
     console.error("accidents failed:", err);
@@ -616,7 +624,7 @@ function accidentPopup(a) {
   box.append(btn);
   const version = state.accVersion;
   details.accident(version, meshCode(a[0], a[1]), a[5]).then((d) => {
-    if (d && d.summary.type) { type.textContent = S.popupType(d.summary.type); type.hidden = false; }
+    if (d && d.summary.type) { type.textContent = S.popupType(d.summary.type); type.hidden = false; view.refreshPopup(box); }
   }, () => {}); // 読めなくても吹き出しはそのまま（「詳しく見る」で知らせる）
   return box;
 }

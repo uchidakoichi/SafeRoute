@@ -56,6 +56,7 @@ class CliTest(unittest.TestCase):
             # 事故の詳細（補充票・高速票・コード表）は test_details.py で確かめる。ここでは取らず、書かない
             mock.patch.object(build_data, "ensure_detail_sources", lambda raw, refresh: []),
             mock.patch.object(build_data, "write_details", lambda *a, **k: 0),
+            mock.patch.object(build_data, "write_fatal", lambda *a, **k: 0),
         ] + [mock.patch.object(build_data, k, v) for k, v in patches.items()]
         for p in ps:
             p.start()
