@@ -50,7 +50,7 @@ test("sw.js has the app version and lists every public file", () => {
   assert.equal(/^const VERSION = "(.+)";$/m.exec(SRC)[1], VERSION);
   const files = readdirSync(PUB, { recursive: true, withFileTypes: true }).filter((d) => d.isFile() && !d.name.startsWith("."))
     .map((d) => `${d.parentPath}/${d.name}`.slice(`${d.parentPath}/${d.name}`.indexOf("/public/") + 8).replace(/^\/+/, "").replace("//", "/"));
-  const skip = /^(sw\.js|index\.html|vendor\/leaflet\/(LICENSE|images\/.*))$/; // ./ が index.html。画像は使っていない
+  const skip = /^(sw\.js|_redirects|index\.html|vendor\/leaflet\/(LICENSE|images\/.*))$/; // ./ が index.html。画像は使っていない
   const listed = vm.runInNewContext(`(${/const SHELL_FILES = (\[[\s\S]*?\]);/.exec(SRC)[1]})`);
   assert.deepEqual([...listed].filter((f) => f !== "./").sort(), files.filter((f) => !skip.test(f)).sort());
 });

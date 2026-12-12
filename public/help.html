@@ -3,37 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>使い方 — 安全ナビ</title>
+<title>使い方と説明 — 安全ナビ</title>
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="安全ナビ">
 <meta name="color-scheme" content="light dark">
+<!-- 外部のフォント・スクリプトを読まない（このページを開いても外へ通信しない）。システムの書体だけを使う -->
 <style>
-  body { margin: 0 auto; max-width: 42rem; padding: 0.75rem 1rem 2rem; font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; font-size: 1rem; line-height: 1.7; color: #1b1b1b; overflow-wrap: anywhere; }
-  h1 { font-size: 1.3rem; }
-  h2 { font-size: 1.1rem; margin-top: 1.6rem; border-bottom: 1px solid #c8c8c8; }
-  h3 { font-size: 1rem; margin: 1rem 0 0.2rem; }
-  a { color: #1a56db; }
-  .note { background: #fff4ce; border: 1px solid #c99a00; padding: 0.4rem 0.6rem; }
-  :root { color-scheme: light dark; }
-  /* 端末のダークモードに合わせる */
-  @media (prefers-color-scheme: dark) {
-    body { background: #121614; color: #e3e8e5; }
-    h2 { border-bottom-color: #3a443f; }
-    a { color: #8ab0ff; }
-    .note { background: #352c0c; border-color: #a88300; }
+  :root{
+    --paper:#f1f4f2; --surface:#ffffff; --surface-2:#e7ece9;
+    --ink:#16201b; --ink-2:#3a4a42; --muted:#5d6e66; --line:#c7d3cc; --line-2:#dce4df;
+    --accent:#1a56db; --safer:#137333; --shortest:#4a4a4a;
+    --fatal:#d50000; --injury:#ff9800;
+    --warn:#8a2b12; --warn-bg:#fbeae4; --ok:#1e6e4b;
   }
+  @media (prefers-color-scheme:dark){:root{
+    --paper:#0e1512; --surface:#17211c; --surface-2:#1f2b25;
+    --ink:#dfe9e3; --ink-2:#b4c4bb; --muted:#8a9c92; --line:#2d3c34; --line-2:#24312a;
+    --accent:#7aa7ff; --safer:#4fbf7a; --shortest:#b8b8b8;
+    --warn:#f0916d; --warn-bg:#2b1a15; --ok:#5fbf92;
+  }}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif;
+    font-size:16px;line-height:1.85;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px 80px}
+  h1,h2,h3{text-wrap:balance;margin:0;line-height:1.45}
+  h1{font-size:clamp(26px,5vw,36px);font-weight:700}
+  h2{font-size:clamp(20px,3.4vw,25px);font-weight:700}
+  h3{font-size:17px;font-weight:700;margin-top:26px}
+  p{margin:10px 0 0}
+  a{color:var(--accent);text-underline-offset:3px}
+  a:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+  header{padding:16px 0 20px}
+  .lede{color:var(--ink-2);font-size:17px}
+  .warnbox{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--warn);border-radius:6px;padding:18px 20px}
+  .warnbox ul{margin:10px 0 0;padding-left:1.2em}
+  .shout{margin-top:14px;padding:12px 14px;background:var(--warn-bg);color:var(--warn);border-radius:6px;font-weight:700}
+  .formula{margin:14px 0;padding:14px 16px;background:var(--surface-2);border-radius:6px;
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14.5px;line-height:1.8;
+    overflow-x:auto;white-space:pre}
+  .defs{border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:12px;background:var(--surface)}
+  .defs div{display:grid;grid-template-columns:128px 1fr;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line-2);font-size:14.5px}
+  .defs div:last-child{border-bottom:0}
+  @media (max-width:520px){.defs div{grid-template-columns:1fr;gap:2px}}
+  .sym{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-weight:700}
+  .mean{color:var(--ink-2)}
+  .why{margin-top:12px;padding-left:14px;border-left:3px solid var(--line);font-size:14.5px;color:var(--ink-2)}
+  .callout{margin-top:14px;border-left:3px solid var(--accent);padding:2px 0 2px 14px;color:var(--ink-2)}
+  .note{font-size:14px;color:var(--muted)}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-top:12px}
+  table{border-collapse:collapse;width:100%;min-width:440px;font-size:14.5px}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top}
+  thead th{font-size:12.5px;color:var(--muted);background:var(--surface-2)}
+  tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+  td.n{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .legend{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface);margin-top:12px}
+  .legend .row{display:grid;grid-template-columns:84px 1fr;gap:16px;padding:14px 16px;border-bottom:1px solid var(--line-2)}
+  .legend .row:last-child{border-bottom:0}
+  .sw{height:22px;display:grid;align-items:center}
+  .sw i{display:block;width:100%}
+  .sw-safer{height:8px;border-radius:4px;background:var(--safer)}
+  .sw-short{height:4px;background:repeating-linear-gradient(90deg,var(--shortest) 0 10px,transparent 10px 18px)}
+  .sw-fatal{width:14px!important;height:14px;border-radius:50%;background:var(--fatal);border:1px solid #7a0010}
+  .sw-injury{width:10px!important;height:10px;border-radius:50%;background:var(--injury);border:1px solid #8a4b00}
+  .sw-pt{width:auto!important;justify-self:start;padding:0 6px;border-radius:5px;color:#fff;font-size:12px;font-weight:700;line-height:20px}
+  .legend .t{font-weight:700;margin:0}
+  .legend .d{margin-top:3px;font-size:14px;color:var(--ink-2)}
+  figure{margin:16px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px 16px 12px}
+  figure svg{display:block;width:100%;height:auto}
+  figcaption{margin-top:10px;font-size:13.5px;color:var(--muted);text-align:center}
+  .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:12px}
+  .panel{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:var(--surface)}
+  .panel.yes{border-top:4px solid var(--ok)} .panel.no{border-top:4px solid var(--warn)}
+  .panel h3{margin:0;font-size:15px}
+  .panel ul{margin:10px 0 0;padding-left:1.15em;font-size:14.5px;color:var(--ink-2)}
+  .panel li{margin-top:6px}
+  footer{padding-top:28px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+  .back{display:inline-block;margin-top:16px;font-weight:700}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  h4{font-size:16px;margin:22px 0 0}
+  h2{margin-top:38px}
+  .warnbox h2{margin-top:0}
+  ul,ol{padding-left:1.4em;margin:10px 0 0}
+  li{margin-top:6px}
+  /* 節は見出しだけを並べ、押すと開く（help.js が、リンク先の節を開く） */
+  details{margin-top:8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0 16px}
+  details[open]{padding-bottom:18px}
+  summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;cursor:pointer;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"＋";color:var(--muted);font-weight:700}
+  details[open]>summary::after{content:"−"}
+  summary h3{margin:0;font-size:16.5px}
+  summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
 </style>
 </head>
 <body>
-<p><a href="./">← 地図にもどる</a></p>
-<p>ルートの選び方・事故の数え方・データの中身は「<a href="guide.html">このアプリの考え方と計算方法</a>」にあります。</p>
-<h1>使い方</h1>
-<p class="note">過去の人身事故のデータに基づく目安です。安全を保証するものではありません。データの期間は、地図の画面の上の帯と「このアプリについて」に出ています。</p>
+<div class="wrap">
 
-<h2>基本の使い方</h2>
+<header>
+  <p><a class="back" style="margin-top:0" href="./">← 地図にもどる</a></p>
+  <h1>使い方と説明</h1>
+  <p class="lede">最短の道と、<b>過去に人身事故が起きた場所をなるべく通らない道</b>を並べて出すアプリです。見出しを押すと、説明が開きます。</p>
+</header>
+
+<div class="warnbox">
+    <h2>先に読んでください</h2>
+    <ul>
+      <li>出てくるのは「安全な道」ではなく、<b>過去の記録の上で、人身事故が少なかった道</b>です。</li>
+      <li>使っているのは<b><span data-fact="years">2019〜2025年</span>の人身事故の記録だけ</b>です。いまの工事・通行止め・天気・暗さ・混み具合は入っていません。</li>
+      <li><b>事故の点が無い道でも、事故は起こりえます。</b>「記録が無い＝安全」ではありません。</li>
+      <li>信号・標識・交通規則と、その場の状況に従ってください。通るかどうかの最終判断は、ご自身で行ってください。</li>
+    </ul>
+    <p class="shout">移動中に画面を見ながら歩いたり、運転したりしないでください。</p>
+  </div>
+
+<h2>使い方</h2>
+<details id="basic" open>
+<summary><h3>基本の使い方</h3></summary>
 <ol>
   <li>「移動のしかた」を、歩き・自転車・車から選びます。</li>
   <li>「避ける事故の種類」を選びます。</li>
@@ -43,10 +132,34 @@
   <li>「最短と同じルートです」と出て事故を避けられないときは、「遠回りの上限」を大きくすると避けられることがあります。</li>
   <li>探すのに失敗したときだけ「もう一度探す」のボタンが出ます。</li>
 </ol>
+</details>
 
-<h2 id="home-screen">ホーム画面に追加してアプリのように使う</h2>
+<details id="legend">
+<summary><h3>地図の線と点の見方</h3></summary>
+<div class="legend">
+    <div class="row"><span class="sw"><i class="sw-safer"></i></span><div>
+      <p class="t">緑の太い線 ／ 事故を避けるルート</p>
+      <p class="d">選んだ種類の事故が起きた場所を、<a href="#safety">安全重視度</a>と<a href="#detour">遠回りの上限</a>の範囲で、なるべく通らないように選んだ道です。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-short"></i></span><div>
+      <p class="t">灰色の破線 ／ 最短ルート（比べるため）</p>
+      <p class="d">事故を一切考えずに、いちばん短い道（車はいちばん早く着く道）。緑の線との距離・時間の差が、事故を避けるための遠回りの「代金」です。2本が重なる所は、緑の上に破線が乗ります。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-fatal"></i></span><div>
+      <p class="t">赤い点 ／ 死亡事故の地点</p>
+      <p class="d">地図を拡大すると、見えている範囲の分だけ出ます。死亡事故は目盛りが約3kmの広さ（ズーム12）から、負傷事故は約500mの広さ（ズーム14）から出ます。押すと、年月・事故の種類・程度が出ます。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-injury"></i></span><div>
+      <p class="t">橙の点 ／ 負傷事故の地点</p>
+      <p class="d">死亡事故より小さく描きます。本票（下の<a href="#data">事故データ</a>）では、重傷と軽傷は分けられていません。</p></div></div>
+    <div class="row"><span class="sw"><i class="sw-pt" style="background:#1a56db">出発</i></span><div>
+      <p class="t">出発・目的 ／ 選んだ地点</p>
+      <p class="d">選んだ地点から、いちばん近い通れる道（300m以内）に寄せてから計算します。</p></div></div>
+  </div>
+  <p class="note">事故の点は、ルートの計算や件数と同じく、選んだ種類・時間帯・曜日・天候の事故だけを出します（種類・時間帯・曜日・天候のどれかを1つも選んでいないときは、件数と同じくすべての事故）。</p>
+</details>
+
+<details id="home-screen">
+<summary><h3>ホーム画面に追加してアプリのように使う</h3></summary>
 <p>スマートフォンのホーム画面に「安全ナビ」のアイコンを置くと、アプリのように開けます。インストールするものは無く、中身はこのWebページと同じです（データは開くたびにインターネットから読みます）。</p>
-<h3>iPhone（Safari）</h3>
+<h4>iPhone（Safari）</h4>
 <ol>
   <li>Safari で <a href="https://anzennavi.pages.dev/">https://anzennavi.pages.dev/</a> を開きます。</li>
   <li>「共有」のボタン（四角から上向きの矢印が出た印）を押します。</li>
@@ -54,23 +167,27 @@
   <li>「ウェブアプリとして開く」が出ていればオンにして、「追加」を押します。</li>
 </ol>
 <p>iOS 16.4 以降では、iPhone の Chrome・Edge・Firefox などでも「共有」から同じように追加できます。</p>
-<h3>Android（Chrome）</h3>
+<h4>Android（Chrome）</h4>
 <ol>
   <li>Chrome で <a href="https://anzennavi.pages.dev/">https://anzennavi.pages.dev/</a> を開きます。</li>
   <li>アドレスバーの右の「その他」（縦に並んだ3つの点）を押します。</li>
   <li>「インストールしてショートカットを作成」（または「ホーム画面に追加」）を押し、「インストール」を押します。</li>
 </ol>
 <p>ホーム画面から開いたときは、アドレスバーがありません。使い方のページから地図へ戻るときは、ページの上の「← 地図にもどる」を押します。現在地を使うときは、はじめにもう一度、位置情報の利用を聞かれることがあります。</p>
+</details>
 
-<h2>現在地が出ません</h2>
+<details id="location">
+<summary><h3>現在地が出ません</h3></summary>
 <ul>
   <li>ブラウザが位置情報の使用を許可していないと出ません。ブラウザのアドレス欄の近くや、設定の「サイトの設定」で、このサイトの位置情報を「許可」にしてください。「このアプリについて」で、現在地が使えるかを確かめられます。</li>
   <li>端末の位置情報サービス（設定アプリ）がオフのときも出ません。</li>
   <li>屋内や地下では、位置が取れないことがあります。そのときは地図で選ぶか、検索を使ってください。</li>
-  <li>現在地の座標は、自分で「Googleマップで渋滞込みの時間を見る」を押したときのほかは、どこへも送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます（地図の画像は国土地理院から読み込みます）。</li>
+  <li>現在地の扱いは<a href="#privacy">プライバシーポリシー</a>にあります。現在地の座標は、自分で「Googleマップで渋滞込みの時間を見る」を押したときのほかは、どこへも送りません。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます（地図の画像は国土地理院から読み込みます）。</li>
 </ul>
+</details>
 
-<h2>住所・駅・施設・地名の検索</h2>
+<details id="search">
+<summary><h3>住所・駅・施設・地名の検索</h3></summary>
 <ul>
   <li>検索はこの端末の中で行います。検索語はどこへも送りません。</li>
   <li>住所は「藤沢市鵠沼海岸3-5」「鵠沼海岸三丁目5番」のように書きます。「〇〇町△丁目□番」（地番の地域は「〇〇□番地」）まで探せ、その街区の代表点に地点を置きます。号（建物ごとの番号）までは分かりません。番まで分かるのは都市計画区域の中だけで、それ以外の地域は町・丁目の代表点になります（国土交通省の位置参照情報）。</li>
@@ -79,8 +196,10 @@
   <li>住所を番まで探すときは、その市区町村の街区のファイルをデータの配信元から読み込むので、どの市区町村のファイルかが配信元に届きます。</li>
   <li>見つからないときは、「地図で選ぶ」を使ってください。</li>
 </ul>
+</details>
 
-<h2>ルートが出ません</h2>
+<details id="noroute">
+<summary><h3>ルートが出ません</h3></summary>
 <ul>
   <li>「出発地の近くに（歩いて・自転車で・車で）通れる道がありません」「目的地の近くに（歩いて・自転車で・車で）通れる道がありません」: その地点が、選んだ移動のしかたで通れる道から300 mより遠いか、選んだ移動のしかたで通れる道（まわりの道路網につながっている道）の近くにない場所です。場所を道の近くに選び直してください。</li>
   <li>「このあたりには、道と事故のデータがありません」: 出発地か目的地が、海の上や日本の外など、データの無いところです。</li>
@@ -92,16 +211,20 @@
   <li>「事故を避けるルートは、読むデータが多すぎるため探せませんでした」: 最短のルートは出ていますが、事故を避けるルートを探すのに読むデータが上限を超えました。事故を避けるルートは最短と同じものを出しています。</li>
   <li>「避ける事故の種類が選ばれていません」: 種類を1つも選ばないと、事故を避けるルートは最短と同じになります。</li>
 </ul>
+</details>
 
-<h2>注意地点の一覧</h2>
+<details id="spots">
+<summary><h3>注意地点の一覧</h3></summary>
 <ul>
   <li>ルートが出ると、事故を避けるルートの上で過去に事故が起きた所を、通る順に並べます（最短と同じルートのときは、そのルートの分）。行を押すと地図がそこへ寄り、青い丸で囲みます。</li>
   <li>道のりで30 m以内に続く事故を1か所にまとめます（1か所は100 mまで）。10か所より多いときは、事故の件数の多い10か所を出します（同じ件数なら、死亡事故のある所を先に選びます）。「残りの〇か所も出す」で、すべて出ます。</li>
   <li>場所は、出発地からの道のりで書いています。交差点や道の名前は出ません。</li>
   <li>一覧に無い所が安全という意味ではありません。</li>
 </ul>
+</details>
 
-<h2 id="crime">治安の参考（窃盗7手口）</h2>
+<details id="crime">
+<summary><h3>治安の参考（窃盗7手口）</h3></summary>
 <ul>
   <li>入力欄の下の方の「治安の参考（窃盗7手口の町ごとの件数）を地図に出す」にチェックを入れると、1年間（<span data-fact="crimeYears">2025年</span>。都道府県により違うことがあります）に警察が認知した窃盗のうち、ひったくり・車上ねらい・部品ねらい・自動販売機ねらい・自動車盗・オートバイ盗・自転車盗の件数で町を塗り分けます。全国の警察が同じ形で公開しているのが、この7つです。</li>
   <li>色は1 km²あたりの件数です。塗っていない町は0件、灰色はデータの無い県です。1〜2件の町は、偶然の差が大きいので、いちばん薄い色にしています。地図を押すと、その町の内訳が出ます。</li>
@@ -111,69 +234,298 @@
   <li>町の形は2020年の国勢調査のものです。その後にできた町などで、町を特定できない件数（2026年12月のデータで全体の2.4%）は、色に入れず、市区町村の件数として町の内訳に書いています。</li>
   <li>データの無い県や、確認できない手口もあります（地図を押すと出ます）。2026年12月のデータでは、茨城県は2025年のデータが公開されておらず、島根県の自動販売機ねらいと宮崎県のひったくりは、データが見当たらないため数に入っていません。</li>
 </ul>
+</details>
 
-<h2 id="offline">電波の悪い所で使う</h2>
+<details id="offline">
+<summary><h3>電波の悪い所で使う</h3></summary>
 <ul>
   <li>一度読んだデータ（アプリ本体、通った範囲の道路と事故、検索用の一覧など）を、このブラウザの中に残します。2回目からは読み込みが減り、通信が切れていても、前に使った範囲ならルートを探せます。先に全国分を読んでおくことはしません。</li>
   <li><strong>地図の画像は残しません。</strong>通信が無いと、地図の背景は出ないことがあります（ルートの線と注意地点の一覧は出ます）。</li>
   <li>電波の悪い所へ行く前に、通信のある所で一度ルートを探しておくと、その範囲が残ります。</li>
-  <li>残す量が決まった数を超えると、古いものから消えます。ブラウザが消すこともあります（iPhone・iPadのSafariでは、7日間使わないと消えます。ホーム画面に追加したアプリには、この期限はありません）。消えても、次に使うときに読み直します。</li>
+  <li>残す量が決まった数を超えると、古いものから消えます。ブラウザが消すこともあります（iPhone・iPadのSafariでは、7日間使わないと消えます。ホーム画面に追加したアプリには、この期限はありません）。消えても、次に使うときに読み直します。同じ端末を使う人には、残っているデータから、使ったおおよその範囲が分かることがあります。</li>
   <li>残っているデータを消すには、ブラウザの設定で、このサイト（anzennavi.pages.dev）のデータを消してください。</li>
   <li>新しい版が出ると、画面の上に「更新する」のボタンが出ます。押すと新しい版に替わります（出発地と目的地は選び直しになります）。</li>
 </ul>
+</details>
 
-<h2>渋滞込みの時間（車）</h2>
+<details id="traffic">
+<summary><h3>渋滞込みの時間（車）</h3></summary>
 <ul>
   <li>このアプリの車の時間には、渋滞は入っていません。車のルートが出ると、安全重視度の下に「Googleマップで渋滞込みの時間を見る」が出ます。押すと、Googleマップ（アプリがあればアプリ）が開きます。</li>
   <li>事故を避けるルートに近い道になるように、最短のルートと違う道を通る一般道から、経由地を3か所まで付けて開きます（置ける所が無ければ、少ないか、付きません）。道順はGoogleが決めるので、同じ道になるとは限りません。遠回りになるときは、Googleマップで経由地を消してください。</li>
   <li>押したときだけ、出発地・目的地・経由地の座標がGoogleに送られます。</li>
 </ul>
+</details>
 
-<h2>事故の件数の意味</h2>
+<details id="meaning">
+<summary><h3>事故の件数の意味</h3></summary>
 <ul>
   <li>事故の件数は、ルートの道から約20 m以内で起きた、選んだ種類・時間帯・曜日・天候の人身事故の数です（どれかを1つも選んでいないときはすべての事故）。「死亡」の後ろの数は、そのうち死亡事故の数です。</li>
   <li>「事故が起きた曜日」を絞ると、その曜日に起きた事故だけを避けます。祝日と振替休日の事故は「祝日」だけに入り、曜日には入りません。月〜金だけを選ぶと、祝日を除いた平日の事故になります。年末年始やお盆は、祝日でなければ曜日に入ります。</li>
   <li>ルートを探さずに、事故を見るだけの使い方もできます。地図を拡大し、種類・時間帯・曜日・天候を選ぶと、合う事故の地点だけが出ます。</li>
   <li>「事故が起きた時間帯」「事故が起きたときの天候」を絞ると、その時間帯・天候に起きた事故だけを避けます。たとえば夜に雨の中を歩くなら「夜」と「雨」だけを選びます。「明け方・夕方」は日の出・日の入りの前後1時間です（警察庁の区分）。絞るほど数える事故が減るので、最短と同じルートになりやすくなります。</li>
-  <li>事故の地点は、約20 m以内にあるすべての道に結び付けています。交差点の事故は、そこに集まるどの道にも数えます。1本のルートの中では、同じ事故は1回だけ数えます。約20 m以内に道が無い事故は、どの道にも数えていません。</li>
-  <li>避けるときは、死亡事故を負傷事故の3倍の重さで数えます。道の種類（大通りか細い道か）や交通量では重さを変えていません。</li>
+  <li>数え方と、避けるときの重さは「<a href="#attach">事故を道に結び付ける</a>」「<a href="#count">事故の件数の数え方</a>」にあります。</li>
   <li>件数が少ないことは、安全を保証しません。事故が起きていない道でも、注意して通ってください。</li>
 </ul>
+</details>
 
-<h2>使える範囲</h2>
+<details id="range">
+<summary><h3>使える範囲</h3></summary>
 <ul>
   <li>全国で使えます。離島どうしなど、道がつながっていない 2 点の経路は探せません。</li>
   <li>地図は、初めて開いたときは日本全体を出し、2回目からは前回見ていた位置を出します。</li>
   <li>スマートフォンなどの狭い画面では、地図は画面の上側に常に出ています。入力・結果・つまみは地図の下に並び、その部分だけが上下に動きます。地図は1本の指で動かします。拡大・縮小は2本の指で広げる・狭めるか、地図の「＋」「−」を押します。地図の右下（出典の表示のすぐ上）の目盛りで、地図の上の距離が分かります。ダブルタップすると拡大、2本の指でダブルタップすると縮小します。1本の指でも、地図をダブルタップして、2回目に触れた指を離さずに下へなぞると拡大、上へなぞると縮小します。</li>
   <li>事故の地点は、地図を拡大すると出ます（地図の「＋」を押して拡大します）。死亡事故は距離の目盛りが3 kmくらいの広さから、負傷事故は目盛りが500 mくらいの広さから出ます。死亡事故を広い範囲から探すときに使えます。見えている範囲の区画だけを読みます。点を押すと、年月・曜日・時刻・時間帯と天候・関わった人・程度・事故の種類（車両相互など）が出ます。「詳しく見る」を押すと、警察庁の記録のすべての項目を読めます。点の少し外を押しても開きます。「避ける事故の種類」「事故が起きた時間帯」「事故が起きた曜日」「事故が起きたときの天候」で選んだものに合う事故だけが出ます（どれかを1つも選んでいないときはすべての事故）。「地図に出す事故の地点」の「死亡事故」「負傷事故」で、出す程度を選べます（初めは両方）。出したくないときは両方を外します。</li>
 </ul>
+</details>
 
-<h2>データの期間</h2>
+<h2>考え方と計算方法</h2>
+<details id="idea">
+<summary><h3>考え方 ― 起きた事実だけで決める</h3></summary>
+<p>
+    道の危なさを決めるのは、<b>そこで実際に起きた人身事故の場所・種類・程度だけ</b>です。
+    「幹線道路は危ない」「狭い道は危ない」といった道の種類による決めつけや、交通量による補正は入れていません。
+  </p>
+  <p class="why">
+    道の種類や交通量で重みを足すと、記録には無い「たぶん危ない」を混ぜることになり、
+    <b>なぜその道を避けたのかを、起きた事故で説明できなくなる</b>ためです。
+    その代わり、事故が記録されていない道は、実際の危なさにかかわらず「事故の無い道」として扱われます（<a href="#limits">できないこと</a>）。
+  </p>
+</details>
+
+<details id="data">
+<summary><h3>使っている事故データ</h3></summary>
+<div class="defs">
+    <div><span class="sym">出所</span><span class="mean">警察庁「交通事故統計情報のオープンデータ」の<b>本票</b>（事故1件ごとの記録）</span></div>
+    <div><span class="sym">期間</span><span class="mean"><b><span data-fact="years">2019〜2025年</span></b>の<span data-fact="yearCount">7年分</span>。全国で約218万件（2026年12月のデータ）</span></div>
+    <div><span class="sym">対象</span><span class="mean"><b>人身事故だけ</b>です。警察庁のオープンデータの対象が「人の死亡又は負傷を伴う事故」だけなので、物損事故は入れられません</span></div>
+    <div><span class="sym">位置</span><span class="mean">本票に書かれた発生地点の緯度・経度（度分秒）をそのまま使います。位置の誤差の大きさは、データには書かれていません</span></div>
+    <div><span class="sym">程度</span><span class="mean">本票の区分は<b>死亡と負傷の2つだけ</b>です。重傷と軽傷は区別できません</span></div>
+  </div>
+  <p>道路のデータは OpenStreetMap から取り出したものです。新しくできた道や工事中の道は、反映されていないことがあります。作成日と道路データの時点は、地図の画面の「このアプリについて」で見られます。</p>
+  <h4>事故の種類の分け方</h4>
+  <p>本票の「当事者種別」（当事者Aと当事者Bの2人分）から、次の3つに分けます。<b>1件が2つ以上に入ることがあります</b>（例: 自転車と車の事故は、自転車にも車・バイクにも入ります）。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>種類</th><th>当てはまる当事者（AかBのどちらか）</th></tr></thead>
+    <tbody>
+      <tr><th>歩行者が関わる事故</th><td>歩行者</td></tr>
+      <tr><th>自転車が関わる事故</th><td>自転車</td></tr>
+      <tr><th>車・バイクが関わる事故</th><td>乗用車・貨物車・二輪車・特殊車など</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">はじめの選び方は、歩きは「歩行者」、自転車は「自転車」、車は3つすべてです。画面の「避ける事故の種類」で変えられます。車同士の事故は「車・バイクが関わる事故」に入ります。</p>
+  <h4 id="conditions">時間帯・曜日・天候で絞る</h4>
+  <p>本票には、事故が起きた時点の「昼夜」「曜日」「祝日」「天候」が書かれています。画面の「事故が起きた時間帯」「事故が起きた曜日」「事故が起きたときの天候」で選んだものに合う事故だけを、<b>避けて、数えて、地図に出します</b>。はじめはすべて選んだ状態です。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>画面の選択肢</th><th>本票の区分</th></tr></thead>
+    <tbody>
+      <tr><th>昼</th><td>昼－昼（「昼－明」「昼－暮」以外の昼間）</td></tr>
+      <tr><th>明け方・夕方</th><td>昼－明（日の出の後1時間）・昼－暮（日の入りの前1時間）・夜－暮（日の入りの後1時間）・夜－明（日の出の前1時間）</td></tr>
+      <tr><th>夜</th><td>夜－夜（「夜－明」「夜－暮」以外の夜間）</td></tr>
+      <tr><th>晴・曇・雨・霧・雪</th><td>天候の区分そのまま（雪には、みぞれ・ひょうを含む）</td></tr>
+    </tbody>
+  </table></div>
+  <p class="why">時刻は自分で区切らず、警察庁の区分をそのまま使います。6つの区分を3つにまとめたのは、このアプリを作った人の判断です。絞るほど数える事故が減るので、ルートの差は出にくくなります。時間帯・曜日・天候のどれかを1つも選ばないと、事故を避けません。</p>
+  <p class="why">祝日（国民の祝日と振替休日）の事故は「祝日」だけに入れ、曜日には入れません。月〜金を選んだときに、祝日を除いた平日の事故だけを見られるようにするためです。この分け方も、このアプリを作った人の判断です。年末年始やお盆は、祝日でなければ曜日に入ります。</p>
+  <h4 id="details">事故の詳しい内容</h4>
+  <p>地図の事故の点を押して「詳しく見る」を押すと、その事故の<b>本票のすべての項目</b>（道路の形・信号機・路面の状態・事故類型・当事者の年齢や車の種類など）と、3人目からの関係者の<b>補充票</b>、高速道路の事故なら<b>高速票</b>を読めます。コードは警察庁のコード表で言葉に直しています。2019〜2021年の記録も2022年以降のコード表で読みます（その年にだけある項目は2021年のコード表によります）。</p>
+</details>
+
+<details id="attach">
+<summary><h3>事故を道に結び付ける</h3></summary>
+<p>
+    事故の記録は「点」なので、道路データ（OpenStreetMap）の道に結び付けてから使います。
+    事故の地点から<b>半径 20m の中にある道の区間すべて</b>に、その事故を結び付けます。
+  </p>
+  <figure>
+    <svg viewBox="0 0 640 230" role="img" aria-label="事故の地点を中心とした半径20メートルの円にかかる、交差点に集まる3本の道すべてに事故を結び付ける図">
+      <path d="M20 120 L620 120" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+      <path d="M330 120 L330 215" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+      <path d="M520 15 L520 120" stroke="var(--shortest)" stroke-width="10" stroke-linecap="round" opacity=".2"/>
+      <path d="M250 120 L410 120 M330 120 L330 180" stroke="var(--fatal)" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="318" cy="128" r="62" fill="none" stroke="var(--fatal)" stroke-width="1.5" stroke-dasharray="6 5"/>
+      <circle cx="318" cy="128" r="7" fill="var(--fatal)"/>
+      <text x="20" y="40" fill="var(--ink)" font-size="15" font-weight="700">半径 20m の円にかかる道（赤）すべてに結び付ける</text>
+      <text x="20" y="64" fill="var(--ink-2)" font-size="13.5">交差点の事故は、そこに集まるどの道を通っても数える</text>
+      <text x="420" y="205" fill="var(--ink-2)" font-size="13.5">円の外の道（灰）には結び付けない</text>
+    </svg>
+    <figcaption>点は事故の地点、破線の円が半径 20m。歩道か車道かなど、手段による区別はしません。</figcaption>
+  </figure>
+  <p class="why">
+    <b>なぜ 20m なのか。</b>記録の位置の誤差と、道の幅を見込んだ目安です（<b>公式の根拠はなく、設計者が決めた値</b>です）。
+    <b>なぜ1本に決めないのか。</b>交差点の事故がどの道の上で起きたかは、点からは決められないためです。
+  </p>
+  <p class="note">半径の中に道が無い事故は結び付きません。2026年12月のデータでは、全国で 37,661件（全体の 1.7%）でした。これらは計算にも件数にも入りません。</p>
+</details>
+
+<details id="route">
+<summary><h3>ルートの計算</h3></summary>
+<p>ルートは、道の区間ごとの「費用」の合計が最も小さくなる道すじを、<b>お使いの端末の中で</b>計算しています（サーバーには送りません）。車は一方通行と右左折禁止を、自転車は一方通行を守ります（<a href="#roads">通れる道</a>）。</p>
+  <div class="formula">費用(e) = 長さ(e) ＋ s × u × w(e)
+u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
+  <div class="defs">
+    <div><span class="sym">長さ(e)</span><span class="mean">区間の長さ［m］。<b>車は通過時間</b>［秒］（制限速度。無ければ道の種類ごとの目安の速さ）</span></div>
+    <div><span class="sym">w(e)</span><span class="mean">その区間に結び付いた、選んだ種類の事故の重みの合計。<b>死亡事故は 3、負傷事故は 1</b></span></div>
+    <div><span class="sym">s</span><span class="mean">「安全重視度」のつまみの値（<a href="#safety">下の表</a>）</span></div>
+    <div><span class="sym">u</span><span class="mean">最短ルートで測った「事故の重み 1 あたりの長さ」。先に最短ルートを求めてから決めます</span></div>
+  </div>
+  <p class="why">
+    <b>罰を掛け算ではなく足し算にしています。</b>事故の重みに応じた長さを足すので、<b>事故の少ない道を、大きな遠回りをしてまでは避けません</b>。<br>
+    <b>u で割りそろえる理由。</b>都市部と郊外、歩きと車では、道の事故の多さがまるで違います。
+    最短ルートの事故の多さを物差しにすると、場所や手段が違っても、<b>つまみの同じ位置でおおよそ同じ強さ</b>になります。<br>
+    <b>死亡を 3 とする理由。</b>本票は死亡と負傷の2区分しかないので、死亡を重く数えることだけをしています。3 という値は<b>設計者が決めたもの</b>です。
+  </p>
+  <div class="defs">
+    <div><span class="sym">速さ</span><span class="mean">時間の目安に使います。歩き 4.8km/h（不動産の表示の「80m＝1分」）、自転車 15km/h。車は制限速度か、道の種類ごとの目安</span></div>
+    <div><span class="sym">長い経路</span><span class="mean">直線 40km までは常に計算します。それより長い経路は、読み込む道路データの量が一定以下のとき（最大 112km）だけ計算します。端末の負担を抑えるためです</span></div>
+    <div><span class="sym">読み込み</span><span class="mean">全国の道路と事故は、約10km四方の区画に分けてあり、計算に必要な区画だけを読みます</span></div>
+  </div>
+</details>
+
+<details id="safety">
+<summary><h3>「安全重視度」のつまみ</h3></summary>
+<p>つまみは10段です。段の値 s は、「<b>最短ルートの事故をすべて避けられるなら、最短の何倍の長さ分まで遠回りしてよいか</b>」の目安です。</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>段</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5（はじめ）</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr></thead>
+    <tbody><tr><th>s</th><td class="n">0.05</td><td class="n">0.1</td><td class="n">0.2</td><td class="n">0.35</td><td class="n">0.5</td><td class="n">0.75</td><td class="n">1</td><td class="n">1.5</td><td class="n">2.5</td><td class="n">4</td></tr></tbody>
+  </table></div>
+  <p class="why">
+    例えば s = 0.5 なら、最短ルートの事故をすべて避けられる道が、最短の 0.5 倍の長さ分の遠回り（＝1.5倍の長さ）までなら、その道を選ぶ、という強さです。
+    実際の道では、一部の事故だけを避ける道との釣り合いで決まるので、ぴったりこの倍率になるわけではありません。
+    段の値は<b>設計者が決めたもの</b>です。歩き・自転車・車の12通りの組み合わせで、段を上げると距離が増え事故が減ることを確かめています。
+  </p>
+  <p class="callout">つまみを動かすと、その場で探し直します。地図の上の結果を見比べながら、距離と事故の数のちょうどよいところを探してください。</p>
+</details>
+
+<details id="detour">
+<summary><h3>「遠回りの上限」</h3></summary>
+<p>事故を避けるルートの長さ（車は時間）を、<b>最短の何倍まで許すか</b>です。1.1倍・1.2倍・1.3倍・1.5倍（はじめ）・2倍・3倍から選べます。</p>
+  <div class="formula">事故を避けるルートの長さ ≦ 最短ルートの長さ × 上限</div>
+  <p>
+    選んだ安全重視度で上限を超えたときは、<b>つまみを1段ずつ下げたのと同じ強さ</b>で探し直します。
+    いちばん下の段でも超えるときは、その値をさらに半分ずつにします（6回まで）。
+    弱めた結果が最短と同じ道になったときは、「上限の中では事故を避けられない」と出し、最短と同じルートを示します。
+  </p>
+  <p class="note">上限の倍率は<b>設計者が決めた選択肢</b>です。上限を大きくしても、それより遠回りする必要が無ければ、同じルートになります。</p>
+</details>
+
+<details id="roads">
+<summary><h3>移動のしかたと通れる道</h3></summary>
+<p>道路データ（OpenStreetMap）の書き込みから、手段ごとに通れる道を決めています。</p>
+  <div class="defs">
+    <div><span class="sym">歩き</span><span class="mean">高速道路・自動車専用道路と、立ち入りできない道を除く道。一方通行は気にしません</span></div>
+    <div><span class="sym">自転車</span><span class="mean">高速道路・自動車専用道路・階段を除く道。歩道・遊歩道は、自転車が通れると書かれている所だけ。一方通行を守ります（一方通行でも「自転車を除く」と書かれた所は両向き）</span></div>
+    <div><span class="sym">車</span><span class="mean">車の通れる種類の道。一方通行と右左折禁止を守ります</span></div>
+  </div>
+  <p class="note">地図データの書き込みが実際と違う所では、通れない道を通ったり、通れる道を使わなかったりすることがあります。</p>
+</details>
+
+<details id="count">
+<summary><h3>事故の件数の数え方</h3></summary>
+<p>
+    地図の上の結果の「事故◯件」は、<b>ルートが通る区間に結び付いた事故</b>（＝ルートの道から約20m以内で起きた事故）のうち、選んだ種類のものの件数です。
+    同じ事故が2つの区間に結び付いていても、<b>1件として数えます</b>。かっこの中は、そのうちの死亡事故の件数です。
+  </p>
+  <p class="why">
+    件数は「その道が危ない度合い」ではなく、<b>7年間にその道の近くで起きた記録の数</b>です。
+    長い道ほど、また人や車の多い道ほど、件数は増えやすくなります。
+  </p>
+  <p>
+    <b>注意地点の一覧</b>は、この件数に入った事故を、ルートの上でいちばん近い所に置き、道のりで30m以内に続くものを1か所にまとめたものです（1か所は100mまで）。
+    すべての地点の件数を足すと、ルートの件数と同じになります。
+  </p>
+</details>
+
+<details id="notused">
+<summary><h3>計算に入れていないもの</h3></summary>
+<div class="defs">
+    <div><span class="sym">交通量・人の多さ</span><span class="mean">入れていません。件数を交通量で割れば「通るたびの危なさ」に近づきますが、全国で道ごとにそろった交通量のデータが無いためです</span></div>
+    <div><span class="sym">道の種類・幅・歩道の有無</span><span class="mean">入れていません。事故の記録だけで決めるためです（<a href="#idea">考え方</a>）</span></div>
+    <div><span class="sym">いまの時間帯・天気・季節</span><span class="mean">自動では入れていません。<a href="#conditions">時間帯・曜日・天候で絞る</a>と、選んだ条件に起きた事故だけで避けられます。季節では絞れません</span></div>
+    <div><span class="sym">物損事故・ヒヤリハット</span><span class="mean">入っていません。警察庁のオープンデータは人身事故の記録で、物損事故を1件ずつ公表している警察庁の資料も見つかりませんでした</span></div>
+    <div><span class="sym">治安（窃盗の件数）</span><span class="mean">入れていません。公開されている場所が町の名前までで、道ごとには分からないためです。地図に重ねて<a href="#crime">参考として見る</a>ことはできます</span></div>
+    <div><span class="sym"><span data-fact="yearFirst">2019年</span>より前・<span data-fact="yearNext">2026年</span>以降</span><span class="mean">入っていません。その後に信号が付いた、道が直されたといった変化も反映していません</span></div>
+  </div>
+</details>
+
+<details id="limits">
+<summary><h3>できること・できないこと</h3></summary>
+<div class="duo">
+    <div class="panel yes"><h4>できること</h4><ul>
+      <li>全国の7年分の人身事故の記録から、事故の起きた場所をなるべく通らない道を出す</li>
+      <li>最短の道と並べて、<b>遠回りの代金と避けられた事故の数を数字で見せる</b></li>
+      <li>歩行者・自転車・車の事故を分けて避ける</li>
+      <li>つまみと上限で、距離と事故の釣り合いを自分で選ぶ</li>
+      <li>計算も検索も、端末の中で行う</li>
+    </ul></div>
+    <div class="panel no"><h4>できないこと</h4><ul>
+      <li><b>事故の記録が無い道の危なさは分かりません</b>（新しい道、人通りの少ない道など）</li>
+      <li>交通量で割った「通るたびの危なさ」は分かりません</li>
+      <li>いまの工事・通行止め・天気・混み具合は反映していません</li>
+      <li>重傷と軽傷を区別できません</li>
+      <li>記録の位置の誤差や、地図データの誤りは直せません</li>
+    </ul></div>
+  </div>
+  <p class="note">「事故を避けるルート＝必ず安全」でも、「最短ルート＝危険」でもありません。</p>
+</details>
+
+<h2>このアプリのこと</h2>
+<details id="privacy">
+<summary><h3>プライバシーポリシー</h3></summary>
+<p>安全ナビの運営者（個人。以下「運営者」）は、本アプリでの利用者の情報の扱いを次のとおり定めます。</p>
+
+<h4>1. 運営者が取得する情報</h4>
+<p>運営者は、本アプリを通じて利用者の個人情報を取得・保存しません。会員登録・広告・アクセス解析の仕組みも入れていません。</p>
+
+<h4>2. 端末の中だけで扱う情報</h4>
+<p>次の情報は端末の中だけで扱い、運営者には送りません。外部へ送るのは、「4. 外部への通信」に書いたものだけです。</p>
 <ul>
-  <li>事故のデータは、警察庁のオープンデータ（交通事故統計情報、本票）です。何年から何年までの分かは、地図の画面の上の帯と「このアプリについて」の「事故データの期間」に出ています。物損事故は入っていません（警察庁のオープンデータが人身事故だけのため）。</li>
-  <li>道路のデータは OpenStreetMap から取り出したものです。新しくできた道や工事中の道は、反映されていないことがあります。</li>
-  <li>データの作成日と道路データの時点は、地図の画面の「このアプリについて」で見られます。</li>
+  <li>出発地・目的地と、探したルート</li>
+  <li>現在地（「現在地」のボタンを押し、ブラウザで許可したときだけ取得します）</li>
+  <li>検索欄に入力した内容</li>
 </ul>
 
-<h2>個人の情報の扱い</h2>
+<h4>3. 端末に保存する情報</h4>
 <ul>
-  <li>まとめは<a href="privacy.html">プライバシーポリシー</a>にあります。</li>
-  <li>検索語も現在地も、選んだ地点の座標も送りません。例外は、自分で「Googleマップで渋滞込みの時間を見る」を押したときだけで、出発地・目的地・経由地の座標がGoogleに送られます。データの配信元（Cloudflare）には、読んだ区画のファイル名が届きます（下の項目）。</li>
-  <li>道路と事故のデータは、約10 km四方の「区画」のファイルに分けてあり、探すときや事故の点を見るときに、必要な区画だけをデータの配信元（Cloudflare Pages）から読み込みます。<strong>どの区画を読んだか（出発地・目的地・表示している範囲のおおよその場所）は、配信元に届きます。</strong>正確な地点や検索語は届きません。治安の参考を出したときは、約40 km四方の区画のファイルを読むので、同じようにおおよその場所が届きます。</li>
-  <li>地図の画像は国土地理院から読み込むので、表示している範囲の取得は国土地理院に届きます。</li>
-  <li>住所・駅・施設・地名の検索は、データをこの端末の中で引きます。検索語はどこへも送りません。住所を番まで探したときは、どの市区町村の街区のファイルを読んだかが配信元に届きます。</li>
-  <li>設定（移動のしかたなど）は、このブラウザの中だけに覚えます。</li>
-  <li>一度読んだ区画のデータも、このブラウザの中に残します（<a href="#offline">電波の悪い所で使う</a>）。同じ端末を使う人には、残っているファイルから、使ったおおよその範囲が分かることがあります。</li>
+  <li>設定（移動のしかた、避ける事故の種類・時間帯・天候・曜日、安全重視度、遠回りの上限、治安の参考を出すか）</li>
+  <li>最後に見ていた地図の中心と拡大の度合い（次に開いたとき、同じ場所を出すため）。現在地を地図に出したあとは、その付近の位置が残ることがあります。</li>
+  <li>アプリ本体と、一度読み込んだ道路・事故・検索・治安の参考のデータ（速く開き、電波の悪い所でも使うため）。地図の画像は、本アプリでは保存しません。</li>
+</ul>
+<p>出発地・目的地・検索した言葉は保存しません。保存した情報は、ブラウザの設定でこのサイトのデータを消すと削除されます。</p>
+
+<h4>4. 外部への通信</h4>
+<p>動作のために次の通信を行います。通信の仕組み上、利用者のIPアドレスやブラウザの種類などが、次の情報と一緒に各事業者へ届きます。運営者はこれらの記録を取得していません。各事業者での扱いは、それぞれの方針によります。</p>
+<ul>
+  <li><strong>国土地理院</strong>（地図の画像の取得）: 見ている地図の範囲が届きます。<a href="https://www.gsi.go.jp/GSI/puraibasi-porisi.htm" target="_blank" rel="noopener">国土地理院のプライバシーポリシー</a></li>
+  <li><strong>Cloudflare, Inc.</strong>（アプリ本体とデータの配信）: 読み込んだデータの区画（道路と事故は約10 km四方、治安の参考は約40 km四方）と、住所を番まで探したときの市区町村が届きます。出発地・目的地や見ている範囲のおおよその場所が分かりますが、正確な地点や検索した言葉は届きません。<a href="https://www.cloudflare.com/ja-jp/privacypolicy/" target="_blank" rel="noopener">Cloudflareのプライバシーポリシー</a></li>
+  <li><strong>Google</strong>（「Googleマップで渋滞込みの時間を見る」を押したときだけ）: 出発地・目的地・経由地の座標が届きます。現在地を出発地や目的地にしたときは、その座標も含みます。押さなければ送りません。<a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener">Googleのプライバシーポリシー</a></li>
 </ul>
 
-<h2 id="feedback">ご意見・不具合の報告</h2>
+<h4>5. 問い合わせでいただいた情報</h4>
+<p>XのダイレクトメッセージやGitHubのIssuesでいただいたアカウント名と内容は、返事と本アプリの改善のためだけに使います。GitHubのIssuesに書いた内容は、だれでも読めます。</p>
+
+<h4>6. 改定</h4>
+<p>必要に応じて改定し、このページに掲示します。外部へ情報を送る機能を足すときは、その前に改定します。</p>
+
+<h4>7. お問い合わせ</h4>
+<ul>
+  <li>X（旧Twitter）のダイレクトメッセージ: <a href="https://x.com/uchidakoichi" target="_blank" rel="noopener">@uchidakoichi</a></li>
+</ul>
+
+<p>制定日: 2026年12月13日</p>
+</details>
+
+<details id="feedback">
+<summary><h3>ご意見・不具合の報告</h3></summary>
 <ul>
   <li>X（旧Twitter）のダイレクトメッセージ: <a href="https://x.com/uchidakoichi" target="_blank" rel="noopener">@uchidakoichi</a></li>
   <li>GitHub の Issues: <a href="https://github.com/uchidakoichi/SafeRoute/issues" target="_blank" rel="noopener">uchidakoichi/SafeRoute</a>（GitHub のアカウントが要ります。書いた内容は公開されます）</li>
   <li>不具合のときは、「このアプリについて」の版、使っている端末とブラウザ、出発地・目的地のおおよその場所を書いてもらえると調べやすくなります。</li>
 </ul>
+</details>
 
-<h2>出典</h2>
+<details id="sources">
+<summary><h3>出典</h3></summary>
 <ul>
   <li>出典：警察庁ウェブサイト（交通事故統計情報のオープンデータ）を加工して作成（公共データ利用規約 PDL1.0）</li>
   <li>© OpenStreetMap contributors（ODbL）。道路と、検索に使う駅・バス停・施設・地名のデータ</li>
@@ -183,7 +535,7 @@
   <li><a href="https://maps.gsi.go.jp/development/ichiran.html" rel="noopener">地理院タイル</a></li>
   <li><a href="https://leafletjs.com" rel="noopener">Leaflet</a>（BSD-2-Clause）</li>
 </ul>
-<h3 id="crime-sources">犯罪オープンデータの都道府県ごとのページ</h3>
+<h4 id="crime-sources">犯罪オープンデータの都道府県ごとのページ</h4>
 <p>どれも、このアプリが町ごとの件数に加工しています。都道府県警察が作った地図ではありません。</p>
 <ul>
   <li><a href="https://www.harp.lg.jp/opendata/dataset/search/?utf8=%E2%9C%93&amp;s%5Bkeyword%5D=%E7%8A%AF%E7%BD%AA%E3%82%AA%E3%83%BC%E3%83%97%E3%83%B3" rel="noopener">北海道警察</a></li>
@@ -234,7 +586,17 @@
   <li><a href="https://data.bodik.jp/organization/460001?q=%E7%8A%AF%E7%BD%AA" rel="noopener">鹿児島県警察</a></li>
   <li><a href="https://www.police.pref.okinawa.jp/docs/2026062900070/" rel="noopener">沖縄県警察</a></li>
 </ul>
-<p><a href="./">← 地図にもどる</a></p>
+
+<p class="note">半径 20m・死亡事故の重み 3・安全重視度の段・遠回りの上限・速さなど、公式の根拠が無く設計者が決めた値の一覧と理由は、<a href="https://github.com/uchidakoichi/SafeRoute#自主基準" target="_blank" rel="noopener">ソースコードの説明（README の「自主基準」）</a>にあります。</p>
+</details>
+
+<footer>
+  <p>本アプリは個人が作成したもので、警察庁・国土交通省・国土地理院が作成・提供する公式のアプリではありません。掲載の数値は、公開データをもとに独自に算出したものです。</p>
+  <p><a class="back" href="./">← 地図にもどる</a></p>
+</footer>
+
+</div>
 <script type="module" src="js/facts.js"></script>
+<script type="module" src="js/help.js"></script>
 </body>
 </html>

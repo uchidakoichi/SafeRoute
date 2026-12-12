@@ -25,7 +25,7 @@ test("each prefecture has its own year", () => {
 
 test("every data-fact in the pages is known", () => {
   const known = new Set(Object.keys(factsOf(index, crime)));
-  for (const page of ["help.html", "guide.html"]) {
+  for (const page of ["help.html"]) {
     const html = fs.readFileSync(new URL(`../../public/${page}`, import.meta.url), "utf8");
     const used = [...html.matchAll(/data-fact="(\w+)"/g)].map((m) => m[1]);
     assert.ok(used.length, page);

@@ -1,4 +1,4 @@
-// 説明のページ（help.html・guide.html）の、データが新しくなると変わる言葉を、今のデータの一覧から入れる。
+// 説明のページ（help.html）の、データが新しくなると変わる言葉を、今のデータの一覧から入れる。
 // <span data-fact="years">2019〜2025年</span> のように書き、読めないとき（オフラインなど）はページに書いてある言葉のまま。
 import { DATA_BASE } from "./config.js";
 import { crimeYears } from "./crime.js";
