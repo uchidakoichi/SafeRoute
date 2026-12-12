@@ -110,6 +110,7 @@ export const S = {
 
   accidentHeading: "地図に出す事故の地点",
   accidentZoomHint: "事故の地点は、地図を拡大すると出ます（さらに拡大してください）。",
+  injuryZoomHint: "いまの広さでは死亡事故だけを出しています。負傷事故は、さらに拡大すると出ます。",
   accidentLoading: "事故の地点を読み込んでいます…",
   accidentTooWide: "表示している範囲が広すぎます。地図を拡大してください。",
   accidentLegendFatal: "死亡事故",

@@ -369,7 +369,7 @@ def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes:
     """全地域の途中のファイルから、成分の番号を入れた区画ファイル・extra・index.json を out_dir に書く。
 
     details を渡すと、区画を書いたあと details(版の置き場所（書きかけ）, 区画コードの一覧) を呼ぶ（事故の詳細と
-    codes.json を書く。書いたファイルの数を返す）。ファイルの数の上限は、詳細を区画と同じ数 ＋ 1 として先に確かめる。
+    codes.json・死亡事故のまとめを書く。書いたファイルの数を返す）。ファイルの数の上限は、区画と同じ数 ＋ 2 として先に確かめる。
 
     index は meshes と maxCarKmh 以外の中身（dataVersion を含む）。上限を超える・境の辺が食い違うときは
     index.json を書かずに LimitError・BorderMismatch。書いた index を返す。
@@ -385,7 +385,7 @@ def finish(stage_dirs, out_dir, index: dict, min_component: int, max_file_bytes:
                 names[0], nm, params[0], p))
     count = sum(len(m["meshes"]) for m in metas) + len(extra) + 1
     if details is not None:
-        count += sum(len(m["meshes"]) for m in metas) + 1
+        count += sum(len(m["meshes"]) for m in metas) + 2
     if count > max_files:
         raise LimitError("ファイル数 %d が上限 %d を超えます" % (count, max_files))
     version_dir = os.path.join(out_dir, index["dataVersion"])

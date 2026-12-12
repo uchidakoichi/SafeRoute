@@ -14,6 +14,7 @@
 <データの根>/<dataVersion>/m/<区画コード>.bin.gz   版ごとのパス。長く持たせてよい
 <データの根>/<dataVersion>/d/<区画コード>.json.gz  事故の詳しい内容（下の「詳細ファイル」）。版ごと
 <データの根>/<dataVersion>/codes.json            コード表（下の「codes.json」）。版ごと
+<データの根>/<dataVersion>/fatal.json.gz         全国の死亡事故だけのまとめ（下の「fatal.json.gz」）。版ごと
 <データの根>/places.json                      地名（formatVersion 1。README の表）
 ```
 
@@ -171,6 +172,13 @@ for (let i = 0; i < nEdges; i++) {
   - 列名は CSV の見出しのまま。年で列が違う（2019〜2021 の本票は 58 列、2022 から 68 列）ので、年ごとに持つ。年は `floor(accId / 10,000,000)`。
   - 本票・補充票・高速票は、同じ年のファイルの中で「都道府県コード・警察署等コード・本票番号」で結び付ける（警察庁のファイル定義書 2025）。
 - 区画ファイルが無い区画（道の無い区画）の事故は書かない。
+
+## fatal.json.gz（`<dataVersion>/fatal.json.gz`）
+
+作る側は `tools/build/fatal.py`、読む側は `public/js/fatal.js`（1.11.0 から）。広い地図と、死亡事故だけを選んだときに、区画ファイルを読まずに地点を出すのに使う。
+
+- 中身: 区画ファイルのある区画に地点が入る事故のうち、程度が死亡のもの。UTF-8 の JSON を gzip（強さ 9、時刻 0）にしたもの。
+- `{"formatVersion": 1, "n": 件数, "id": […], "lat": […], "lon": […], "ym": […], "cats": […], "cond": […], "hour": […], "day": […]}`。どの列も長さ n で、`id` の小さい順。値は区画ファイルの `accId`・`accLat`・`accLon`（µ度）・`accYyyymm`・種類（`accCatsSev` の下位 4 ビット）・`accCond`・`accHour`・`accDay` と同じ。
 
 ## codes.json（`<dataVersion>/codes.json`）
 

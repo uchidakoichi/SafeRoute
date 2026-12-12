@@ -1,6 +1,5 @@
 // Leaflet の描画（グローバルの L を使う）
 import { S } from "./strings.js";
-import { ACCIDENT_MIN_ZOOM } from "./config.js";
 import { meshCode, meshBbox } from "./mesh.js";
 import { enableTapZoom } from "./tapzoom.js";
 
@@ -59,6 +58,7 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
   const accidentLayer = L.featureGroup();
   let accVersion = null;
   let accidentsInteractive = true;
+  let popup = null; // いちばん新しい事故の吹き出し
 
   map.on("click", (e) => onClick && onClick(e.latlng));
   const tapZoom = enableTapZoom(map, el);
@@ -68,7 +68,8 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
     if (!a) return;
     const content = accidentPopup ? accidentPopup(a)
       : [S.yearMonth(a[2]), accidentKinds(a[3]), S.severity[a[4]] || ""].map(escapeHtml).join("<br>");
-    L.popup().setLatLng(e.latlng).setContent(content).openOn(map);
+    // 左上の拡大・縮小のボタンに隠れない所まで地図を動かす
+    popup = L.popup({ autoPanPaddingTopLeft: [48, 5] }).setLatLng(e.latlng).setContent(content).openOn(map);
     L.DomEvent.stopPropagation(e);
   });
 
@@ -83,7 +84,6 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
   return {
     map,
     getView() { const c = map.getCenter(); return { lat: c.lat, lon: c.lng, zoom: map.getZoom() }; },
-    canShowAccidents() { return map.getZoom() >= ACCIDENT_MIN_ZOOM; },
     setPoints(from, to) {
       pointLayer.clearLayers();
       if (from) marker(from, S.markerFrom, "pt-from").addTo(pointLayer);
@@ -134,6 +134,10 @@ export function createMap(el, { onClick, onMove, view, accidentPopup, topInset }
       for (const [id, m] of accMarkers) {
         if (!keep.has(id)) { accidentLayer.removeLayer(m); accMarkers.delete(id); }
       }
+    },
+    // 吹き出しの中身が後から増えたとき、画面の上にはみ出さないように置き直す（もう別の吹き出しなら何もしない）
+    refreshPopup(content) {
+      if (popup && popup.isOpen() && popup.getContent() === content) popup.update();
     },
     showAccidentLayer(on) {
       if (on) accidentLayer.addTo(map);
