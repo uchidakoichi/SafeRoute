@@ -3,11 +3,11 @@
 // ビルド工程が無いので、版とファイルの一覧はここに書く。tests/js/sw.test.mjs が version.js・public/ の中身と照らす。
 "use strict";
 
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const SHELL_FILES = [
   "./", "help.html", "guide.html", "changelog.txt", "manifest.webmanifest",
   "css/app.css", "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js",
-  "js/address.js", "js/app.js", "js/config.js", "js/data.js", "js/details.js", "js/fatal.js", "js/filter.js",
+  "js/address.js", "js/app.js", "js/config.js", "js/crime.js", "js/data.js", "js/details.js", "js/fatal.js", "js/filter.js",
   "js/geo.js", "js/gmaps.js", "js/map.js", "js/mesh.js", "js/meshstore.js", "js/offline.js", "js/places.js",
   "js/router.js", "js/settings.js", "js/spots.js", "js/strings.js", "js/tapzoom.js", "js/version.js", "js/worker.js",
   "favicon.ico", "favicon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png",
@@ -26,6 +26,7 @@ const LIMITS = [
   [/^\d{8,20}\/m\//, 200], // 道路と事故の区画
   [/^\d{8,20}\/d\//, 100], // 事故の詳しい内容
   [/^addr\/[^/]+\/b\//, 50], // 住所の街区
+  [/^crime\/[^/]+\//, 20], // 治安の参考（窃盗の件数）の区画
 ];
 
 // 配信側は /help.html を /help へ、/index.html を / へ移すので、どちらで来ても同じ鍵にする
@@ -130,9 +131,9 @@ self.addEventListener("fetch", (e) => {
   if (url.startsWith(DATA_BASE)) {
     const name = url.slice(DATA_BASE.length);
     if (name === "index.json") e.respondWith(networkFirst(e, url, dropOldVersions));
-    else if (name === "addr.json") e.respondWith(networkFirst(e, url));
+    else if (name === "addr.json" || name === "crime.json") e.respondWith(networkFirst(e, url));
     else if (name === "places.json.gz") e.respondWith(cacheThenUpdate(e, url));
-    else if (/^(\d{8,20}|addr\/[^/]+)\//.test(name)) e.respondWith(cacheFirst(e, url, name));
+    else if (/^(\d{8,20}|(addr|crime)\/[^/]+)\//.test(name)) e.respondWith(cacheFirst(e, url, name));
     return;
   }
   const key = shellKey(url);

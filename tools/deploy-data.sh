@@ -2,7 +2,8 @@
 # <作業の場所>/data/ から配るものだけを 1 つの置き場（<作業の場所>/data-site/）にまとめ、データ用の Cloudflare Pages
 # へ出す。作業の場所は環境変数 SAFEROUTE_WORK（既定 /Volumes/4TB/SafeRoute）。無ければ止まる。
 # まとめるもの: index.json・places.json.gz（1.1 までの版のための places.json もあれば）・addr.json と住所の今の版
-# （addr/<版>/）・今の版（index.json の dataVersion）の置き場所（区画 m/・事故の詳細 d/・codes.json）・その 1 つ前の版の置き場所
+# （addr/<版>/）・crime.json と
+# 治安の参考の今の版（crime/<版>/）・今の版（index.json の dataVersion）の置き場所（区画 m/・事故の詳細 d/・codes.json）・その 1 つ前の版の置き場所
 # （あれば）・tools/data-site/_headers。2 つの版で 20,000 ファイルを超えるときは今の版だけ（設計 §10-6）。
 # 出す前に、ファイル数 20,000 以下・1 ファイル 25 MiB 未満（Cloudflare Pages の上限）を確かめる。区画は gzip した
 # .bin.gz のまま置くので、大きさは圧縮後で確かめる。
@@ -24,6 +25,9 @@ MAX_BYTES=26214400 # 25 MiB（これ未満）
 [ -f "$SRC/addr.json" ] || { echo "$SRC/addr.json が無い（python3 -m tools.build.addresses で作る）" >&2; exit 1; }
 addr=$(sed -n 's/.*"version" *: *"\([A-Za-z0-9._-]*\)".*/\1/p' "$SRC/addr.json" | head -n 1)
 [ -n "$addr" ] && [ -d "$SRC/addr/$addr" ] || { echo "住所の今の版の置き場所 $SRC/addr/$addr が無い" >&2; exit 1; }
+[ -f "$SRC/crime.json" ] || { echo "$SRC/crime.json が無い（python3 -m tools.build.crime で作る）" >&2; exit 1; }
+crime=$(sed -n 's/.*"version" *: *"\([0-9]*\)".*/\1/p' "$SRC/crime.json" | head -n 1)
+[ -n "$crime" ] && [ -d "$SRC/crime/$crime" ] || { echo "治安の参考の今の版の置き場所 $SRC/crime/$crime が無い" >&2; exit 1; }
 cur=$(sed -n 's/.*"dataVersion" *: *"\([0-9]*\)".*/\1/p' "$SRC/index.json" | head -n 1)
 case "$cur" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "dataVersion が変: $cur" >&2; exit 1;; esac
 [ -d "$SRC/$cur" ] || { echo "今の版の置き場所 $SRC/$cur が無い" >&2; exit 1; }
@@ -39,9 +43,9 @@ count() { find "$STAGE" -type f | wc -l | tr -d ' '; }
 stage() {
   rm -rf "$STAGE"
   mkdir -p "$STAGE"
-  cp "$SRC/index.json" "$SRC/places.json.gz" "$SRC/addr.json" "$STAGE/"
+  cp "$SRC/index.json" "$SRC/places.json.gz" "$SRC/addr.json" "$SRC/crime.json" "$STAGE/"
   [ -f "$SRC/places.json" ] && cp "$SRC/places.json" "$STAGE/"
-  (cd "$SRC" && pax -rwl "addr/$addr" "$STAGE/")
+  (cd "$SRC" && pax -rwl "addr/$addr" "crime/$crime" "$STAGE/")
   cp "$REPO/tools/data-site/_headers" "$STAGE/_headers"
   for v in "$@"; do
     # 区画のファイルはハードリンクで置く（ディスクを食わない）

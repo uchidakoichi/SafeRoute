@@ -322,6 +322,7 @@ u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
     <div><span class="sym">道の種類・幅・歩道の有無</span><span class="mean">入れていません。事故の記録だけで決めるためです（<a href="#idea">考え方</a>）</span></div>
     <div><span class="sym">いまの時間帯・天気・季節</span><span class="mean">自動では入れていません。<a href="#conditions">時間帯・曜日・天候で絞る</a>と、選んだ条件に起きた事故だけで避けられます。季節では絞れません</span></div>
     <div><span class="sym">物損事故・ヒヤリハット</span><span class="mean">入っていません。警察庁のオープンデータは人身事故の記録で、物損事故を1件ずつ公表している警察庁の資料も見つかりませんでした</span></div>
+    <div><span class="sym">治安（窃盗の件数）</span><span class="mean">入れていません。公開されている場所が町の名前までで、道ごとには分からないためです。地図に重ねて<a href="help.html#crime">参考として見る</a>ことはできます</span></div>
     <div><span class="sym">2019年より前・2026年以降</span><span class="mean">入っていません。その後に信号が付いた、道が直されたといった変化も反映していません</span></div>
   </div>
 </section>
@@ -369,6 +370,7 @@ u = 最短ルートの長さ ÷ 最短ルートの事故の重みの合計</div>
     <li>事故データ: 出典：警察庁ウェブサイト（<a href="https://www.npa.go.jp/publications/statistics/koutsuu/opendata/index_opendata.html" target="_blank" rel="noopener">交通事故統計情報のオープンデータ</a>）を加工して作成（公共データ利用規約 第1.0版）</li>
     <li>道路網・駅・バス停・施設・地名: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors（ODbL）</li>
     <li>住所: 「位置参照情報ダウンロードサービス」（国土交通省）（<a href="https://nlftp.mlit.go.jp/isj/" target="_blank" rel="noopener">https://nlftp.mlit.go.jp/isj/</a>）を加工して作成（令和7年版）</li>
+    <li>治安の参考: 都道府県警察「犯罪オープンデータ」（2025年）と「令和2年国勢調査 町丁・字等別境界データ」（総務省統計局）を加工して作成（<a href="help.html#crime-sources">都道府県ごとの取得元</a>）</li>
     <li>地図: <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a></li>
   </ul>
   <p class="note">半径 20m・死亡事故の重み 3・安全重視度の段・遠回りの上限・速さなど、公式の根拠が無く設計者が決めた値の一覧と理由は、<a href="https://github.com/uchidakoichi/SafeRoute#自主基準" target="_blank" rel="noopener">ソースコードの説明（README の「自主基準」）</a>にあります。</p>

@@ -127,6 +127,15 @@ test("old meshes are dropped over the limit, other files stay", async () => {
   assert.equal(keys.length, 202);
 });
 
+test("crime.json is network first, its tiles are kept", async () => {
+  const ix = DATA + "crime.json", tile = `${DATA}crime/${V1}/53394.json.gz`;
+  const b = boot({ net: { [ix]: "1", [tile]: "t" } });
+  await b.get(ix); await b.get(tile);
+  b.state.net = { [ix]: "2", [tile]: "changed" };
+  assert.equal(await (await b.get(ix)).text(), "2");
+  assert.equal(await (await b.get(tile)).text(), "t");
+});
+
 test("map tiles and other sites are left alone", async () => {
   const b = boot({ net: () => "x" });
   for (const u of ["https://cyberjapandata.gsi.go.jp/xyz/std/5/28/12.png", "https://www.google.com/maps", APP + "sw.js"]) {
