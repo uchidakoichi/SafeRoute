@@ -44,11 +44,10 @@ class TestAccidents(unittest.TestCase):
         self.assertRegex(rows[0]["pref"], r"^\d{2}$")
 
     def test_cond_bits(self):
-        # 昼夜: 12 → 昼 1、11・13・21・23 → 明け方・夕方 2、22 → 夜 4。天候 1〜5 → 8 << (コード - 1)
-        self.assertEqual(cond_bits("12", "1"), 1 | 8)
-        for dn in ("11", "13", "21", "23"):
-            self.assertEqual(cond_bits(dn, "3"), 2 | 32)
-        self.assertEqual(cond_bits("22", "5"), 4 | 128)
+        # 昼夜 11・12・13・21・22・23 → 1・2・4・8・16・32（6 区分そのまま）。天候 1〜5 → 64 << (コード - 1)
+        self.assertEqual([cond_bits(dn, "") for dn in ("11", "12", "13", "21", "22", "23")], [1, 2, 4, 8, 16, 32])
+        self.assertEqual([cond_bits("", w) for w in "12345"], [64, 128, 256, 512, 1024])
+        self.assertEqual(cond_bits("22", "5"), 16 | 1024)
         self.assertEqual(cond_bits("", ""), 0)
         self.assertEqual(cond_bits("99", "9"), 0)
 
@@ -69,7 +68,7 @@ class TestAccidents(unittest.TestCase):
     def test_read_cond_and_hour(self):
         rows = read_accidents(FIXTURE_2025, BBOX)
         # 見本の行は 昼夜 12・天候 1・11 時
-        self.assertEqual(rows[0]["cond"], 1 | 8)
+        self.assertEqual(rows[0]["cond"], 2 | 64)
         self.assertEqual(rows[0]["hour"], 11)
 
     def test_read_2019_layout(self):

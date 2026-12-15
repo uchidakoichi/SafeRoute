@@ -7,7 +7,7 @@ function memStorage(init = {}) {
   const m = new Map(Object.entries(init));
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m };
 }
-const DEF = { mode: "foot", categories: 1, safetyLevel: DEFAULT_SAFETY, maxDetour: 1.5, conditions: 255, days: 255, crime: false };
+const DEF = { mode: "foot", categories: 1, safetyLevel: DEFAULT_SAFETY, maxDetour: 1.5, conds: 2047, days: 255, crime: false };
 
 test("settings default when empty", () => {
   assert.deepEqual(loadSettings(memStorage()), DEF);
@@ -22,17 +22,27 @@ test("unknown mode and bad values fall back", () => {
   const s = loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ mode: "plane", categories: 99, safetyLevel: "max" }) }));
   assert.deepEqual(s, DEF);
   const t = loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ mode: "car", categories: "x", safetyLevel: 2 }) }));
-  assert.deepEqual(t, { mode: "car", categories: 7, safetyLevel: 2, maxDetour: 1.5, conditions: 255, days: 255, crime: false });
+  assert.deepEqual(t, { mode: "car", categories: 7, safetyLevel: 2, maxDetour: 1.5, conds: 2047, days: 255, crime: false });
   for (const bad of [-1, SAFETY_STEPS.length, 1.5, "3", null]) {
     assert.equal(loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ safetyLevel: bad }) })).safetyLevel, DEFAULT_SAFETY);
   }
 });
 
 test("bad conditions fall back to all selected", () => {
-  for (const bad of [-1, 256, 1.5, "255", null]) {
-    assert.equal(loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ conditions: bad }) })).conditions, 255);
-  }
-  assert.equal(loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ conditions: 0 }) })).conditions, 0);
+  const conds = (raw) => loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify(raw) })).conds;
+  for (const bad of [-1, 2048, 1.5, "255", null]) assert.equal(conds({ conds: bad }), 2047);
+  assert.equal(conds({ conds: 0 }), 0);
+  assert.equal(conds({ conds: 8 | 64, conditions: 255 }), 8 | 64); // 新しい値があれば、古い値は見ない
+});
+
+test("conditions saved before 1.17 (3 time bands) are read as the 6 classes", () => {
+  const conds = (c) => loadSettings(memStorage({ [SETTINGS_KEY]: JSON.stringify({ conditions: c }) })).conds;
+  assert.equal(conds(255), 2047);
+  assert.equal(conds(0), 0);
+  assert.equal(conds(1 | 8), 2 | 64); // 昼・晴
+  assert.equal(conds(2 | 32), 1 | 4 | 8 | 32 | 256); // 明け方・夕方、雨
+  assert.equal(conds(4 | 128), 16 | 1024); // 夜・雪
+  for (const bad of [-1, 256, 1.5, "255", null]) assert.equal(conds(bad), 2047);
 });
 
 test("1.0 safety levels (weak/mid/strong) are read as slider steps", () => {
@@ -44,8 +54,8 @@ test("1.0 safety levels (weak/mid/strong) are read as slider steps", () => {
 
 test("save and load round trip; categories 0 is kept", () => {
   const st = memStorage();
-  saveSettings({ mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32, days: 31, crime: true }, st);
-  assert.deepEqual(loadSettings(st), { mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conditions: 4 | 32, days: 31, crime: true });
+  saveSettings({ mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conds: 16 | 256, days: 31, crime: true }, st);
+  assert.deepEqual(loadSettings(st), { mode: "bike", categories: 0, safetyLevel: 0, maxDetour: 2, conds: 16 | 256, days: 31, crime: true });
 });
 
 test("storage that throws falls back and save does not throw", () => {
@@ -56,8 +66,8 @@ test("storage that throws falls back and save does not throw", () => {
 });
 
 test("withMode resets categories and keeps time and weather", () => {
-  const s = withMode({ mode: "foot", categories: 3, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8, days: 64, crime: true }, "car");
-  assert.deepEqual(s, { mode: "car", categories: 7, safetyLevel: 8, maxDetour: 3, conditions: 2 | 8, days: 64, crime: true });
+  const s = withMode({ mode: "foot", categories: 3, safetyLevel: 8, maxDetour: 3, conds: 4 | 64, days: 64, crime: true }, "car");
+  assert.deepEqual(s, { mode: "car", categories: 7, safetyLevel: 8, maxDetour: 3, conds: 4 | 64, days: 64, crime: true });
   assert.equal(withMode(s, "bike").categories, 2);
   assert.equal(withMode(s, "plane").mode, "foot");
 });

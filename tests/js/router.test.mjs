@@ -74,10 +74,10 @@ test("edgeWeight sums severity weights of matching categories", async () => {
   assert.equal(edgeWeight(g, e(0), 0), 0);
 });
 
-// 事故 0 は夜・雨（4|32）、事故 1 は昼・晴（1|8）
+// 事故 0 は夜－夜・雨（16|256）、事故 1 は昼－昼・晴（2|64）
 const withConds = (net) => {
-  net.accidents[0].cond = 4 | 32;
-  net.accidents[1].cond = 1 | 8;
+  net.accidents[0].cond = 16 | 256;
+  net.accidents[1].cond = 2 | 64;
 };
 
 test("edgeWeight counts only accidents matching time and weather", async () => {
@@ -85,27 +85,27 @@ test("edgeWeight counts only accidents matching time and weather", async () => {
   const g = store.graph;
   const e = (k) => g.edgeIndex.get(E(k));
   assert.equal(edgeWeight(g, e(0), ALL, ALL_CONDITIONS), 4);
-  assert.equal(edgeWeight(g, e(0), ALL, 4 | 248 | DAY_MASK), 3); // 夜だけ: 死亡（夜・雨）
-  assert.equal(edgeWeight(g, e(0), ALL, 7 | 8 | DAY_MASK), 1); // 晴だけ: 負傷（昼・晴）
-  assert.equal(edgeWeight(g, e(0), ALL, 2 | 248 | DAY_MASK), 0); // 明け方・夕方だけ: なし
-  assert.equal(edgeWeight(g, e(0), ALL, 4 | 8 | DAY_MASK), 0); // 夜かつ晴: なし
+  assert.equal(edgeWeight(g, e(0), ALL, 16 | 1984 | DAY_MASK), 3); // 夜だけ: 死亡（夜・雨）
+  assert.equal(edgeWeight(g, e(0), ALL, 63 | 64 | DAY_MASK), 1); // 晴だけ: 負傷（昼・晴）
+  assert.equal(edgeWeight(g, e(0), ALL, 4 | 1984 | DAY_MASK), 0); // 昼－暮だけ: なし
+  assert.equal(edgeWeight(g, e(0), ALL, 16 | 64 | DAY_MASK), 0); // 夜かつ晴: なし
 });
 
 test("conditions change the safer route and the counts", async () => {
   const { store } = await storeOf(smallNet(withConds));
-  // 明け方・夕方だけ: 合う事故が無いので最短のまま、件数は 0
-  const twilight = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 2 | 248 | DAY_MASK,
+  // 昼－暮だけ: 合う事故が無いので最短のまま、件数は 0
+  const twilight = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 4 | 1984 | DAY_MASK,
     safetyLevel: DEFAULT_SAFETY });
   assert.deepEqual(ks(store, twilight.safer), [0, 1]);
   assert.equal(twilight.shortest.accidentCount, 0);
   // 夜だけ: 夜の死亡事故を避ける
-  const night = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 4 | 248 | DAY_MASK,
+  const night = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 16 | 1984 | DAY_MASK,
     safetyLevel: DEFAULT_SAFETY });
   assert.deepEqual(ks(store, night.safer), [2, 3]);
   assert.equal(night.shortest.accidentCount, 1);
   assert.equal(night.shortest.fatalCount, 1);
   // 時間帯を 1 つも選ばない: 避けず、件数はすべての事故
-  const none = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 248 | DAY_MASK,
+  const none = await planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 1984 | DAY_MASK,
     safetyLevel: DEFAULT_SAFETY });
   assert.deepEqual(ks(store, none.safer), [0, 1]);
   assert.equal(none.shortest.accidentCount, 2);
@@ -116,7 +116,7 @@ test("day choice changes the safer route and the counts", async () => {
     net.accidents[0].day = 16; // 金曜
     net.accidents[1].day = 16 | 128; // 金曜で祝日
   }));
-  const plan = (days) => planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 255 | (days << 8),
+  const plan = (days) => planRoutes(store, { mode: "foot", from: A, to: C, categories: ALL, conditions: 2047 | (days << 11),
     safetyLevel: DEFAULT_SAFETY });
   const fri = await plan(16);
   assert.deepEqual(ks(store, fri.safer), [2, 3]);

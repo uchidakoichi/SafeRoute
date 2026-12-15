@@ -1,7 +1,7 @@
 """全国の死亡事故だけを 1 つのファイルにまとめる（<dataVersion>/fatal.json.gz）。
 
 地図を広く見ているとき（public/js/config.js の FATAL_MIN_ZOOM 以上）に、区画ファイルを読まずに死亡事故の地点を出すため。
-形式は docs/data-format-v4.md の「fatal.json.gz」。中身は区画ファイルの事故の表の死亡事故と同じ（区画のある所だけ）。
+形式は docs/data-format-v5.md の「fatal.json.gz」。中身は区画ファイルの事故の表の死亡事故と同じ（区画のある所だけ）。
 
   python3 -m tools.build.fatal [--out DIR]    # 今の版（index.json）の置き場所に、無ければ足す（作る工程は自分で書く）
 """
@@ -15,7 +15,7 @@ from .accidents import read_accidents
 from .meshout import written_mesh
 
 FATAL_FILE = "fatal.json.gz"
-FATAL_FORMAT = 1
+FATAL_FORMAT = 2
 EVERYWHERE = (-90.0, -180.0, 90.0, 180.0)
 # 列の名前 → 事故の dict の鍵
 _COLUMNS = (("id", "id"), ("ym", "yyyymm"), ("cats", "cats"), ("cond", "cond"), ("hour", "hour"), ("day", "day"))

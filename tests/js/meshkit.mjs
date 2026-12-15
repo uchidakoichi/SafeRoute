@@ -1,4 +1,4 @@
-// テスト用: 全体の道路網（番号つき）を区画ごとのバイナリ（docs/data-format-v4.md）に分け、
+// テスト用: 全体の道路網（番号つき）を区画ごとのバイナリ（docs/data-format-v5.md）に分け、
 // fetch の代わりを作る。基準として、全部を 1 つにした道路網での Dijkstra も持つ。
 // 区画に分ける決まりは tools/build/meshout.py の iter_meshes・encode_mesh と同じ。
 import { gzipSync } from "node:zlib";
@@ -59,7 +59,7 @@ const SECTIONS = [
   ["edgeId", Float64Array], ["edgeFrom", Uint32Array], ["edgeTo", Uint32Array], ["edgeLen", Uint32Array],
   ["edgeFlags", Uint8Array], ["edgeCarKmh", Uint8Array], ["edgeGeomCount", Uint16Array], ["geom", Uint8Array],
   ["edgeAccCount", Uint16Array], ["edgeAcc", null], ["accId", Float64Array], ["accLat", Int32Array],
-  ["accLon", Int32Array], ["accYyyymm", Uint32Array], ["accCatsSev", Uint8Array], ["accCond", Uint8Array],
+  ["accLon", Int32Array], ["accYyyymm", Uint32Array], ["accCatsSev", Uint8Array], ["accCond", Uint16Array],
   ["accHour", Uint8Array], ["accDay", Uint8Array], ["turnBans", Float64Array],
 ];
 
@@ -90,7 +90,7 @@ export function encodeMesh(m, opts = {}) {
     geom, edgeAccCount: m.edges.map((e) => e.acc.length), edgeAcc: links,
     accId: m.accidents.map((a) => a.id), accLat: m.accidents.map((a) => a.lat), accLon: m.accidents.map((a) => a.lon),
     accYyyymm: m.accidents.map((a) => a.yyyymm), accCatsSev: m.accidents.map((a) => a.cats | (a.sev << 4)),
-    accCond: m.accidents.map((a) => a.cond ?? 255), accHour: m.accidents.map((a) => a.hour ?? 255),
+    accCond: m.accidents.map((a) => a.cond ?? 2047), accHour: m.accidents.map((a) => a.hour ?? 255),
     accDay: m.accidents.map((a) => a.day ?? 0),
     turnBans: m.turnBans.flat(),
   };
@@ -103,7 +103,7 @@ export function encodeMesh(m, opts = {}) {
   const buf = new Uint8Array(off);
   const dv = new DataView(buf.buffer);
   buf.set([65, 78, 90, 77]); // ANZM
-  const head = [opts.formatVersion ?? 4, Number(m.code), m.nodes.length, m.edges.length, nGeom, m.accidents.length,
+  const head = [opts.formatVersion ?? 5, Number(m.code), m.nodes.length, m.edges.length, nGeom, m.accidents.length,
     links.length, m.turnBans.length, accBytes, SECTIONS.length];
   head.forEach((v, i) => dv.setUint32(4 + 4 * i, v, true));
   table.forEach(([o, l], k) => { dv.setUint32(44 + 8 * k, o, true); dv.setUint32(48 + 8 * k, l, true); buf.set(blobs[k], o); });
@@ -121,7 +121,7 @@ export function fakeServer(meshes, { base = "https://d.example/", maxCarKmh = 36
   const packed = new Map(); // 元の Uint8Array → gzip したもの
   const gz = (b) => { let x = packed.get(b); if (!x) packed.set(b, (x = new Uint8Array(gzipSync(b, { level: 9 })))); return x; };
   const indexOf = (v) => JSON.stringify({
-    formatVersion: 4, dataVersion: v.dataVersion, builtAt: "2026-12-08T00:00:00Z", osmTimestamp: "",
+    formatVersion: 5, dataVersion: v.dataVersion, builtAt: "2026-12-08T00:00:00Z", osmTimestamp: "",
     years: [2019, 2025], sources: ["test"], snapMinComponent: 3, maxCarKmh,
     meshes: Object.fromEntries([...v.meshes].map(([c, b]) => [c, gz(b).byteLength])),
   });

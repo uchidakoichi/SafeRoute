@@ -13,21 +13,21 @@ export const SNAP_MAX_M = 300;
 export const SPEED_KMH = { foot: 4.8, bike: 15 };
 export const CATEGORY = { PEDESTRIAN: 1, BIKE: 2, VEHICLE: 4 };
 export const DEFAULT_CATEGORIES = { foot: 1, bike: 2, car: 7 };
-// 時間帯・天候の絞り込み（区画ファイルの accCond と同じ印。docs/data-format-v4.md）。
-// 時間帯は本票の「昼夜」コードを 3 つにまとめたもの（まとめ方は自主基準。README）: 昼・明け方/夕方・夜。
+// 時間帯・天候の絞り込み（区画ファイルの accCond と同じ印。docs/data-format-v5.md）。
+// 時間帯は本票の「昼夜」コードの 6 区分そのまま（11 昼－明・12 昼－昼・13 昼－暮・21 夜－暮・22 夜－夜・23 夜－明）。
 // 天候は本票の「天候」コード 1 晴〜5 雪。
-export const TIME_BITS = { DAY: 1, TWILIGHT: 2, NIGHT: 4 };
-export const WEATHER_BITS = { FINE: 8, CLOUDY: 16, RAIN: 32, FOG: 64, SNOW: 128 };
-export const TIME_MASK = 7;
-export const WEATHER_MASK = 248;
+export const TIME_BITS = { DAY_DAWN: 1, DAY: 2, DAY_DUSK: 4, NIGHT_DUSK: 8, NIGHT: 16, NIGHT_DAWN: 32 };
+export const WEATHER_BITS = { FINE: 64, CLOUDY: 128, RAIN: 256, FOG: 512, SNOW: 1024 };
+export const TIME_MASK = 63;
+export const WEATHER_MASK = 1984;
 // 曜日・祝日の絞り込み。区画ファイルの accDay（1 月〜64 日、128 祝日）を DAY_SHIFT だけ上げ、上の印と 1 つの数にまとめて使う。
 // 祝日の事故は「祝日」だけに入れ、曜日には入れない（自主基準。README）
-export const DAY_SHIFT = 8;
+export const DAY_SHIFT = 11;
 export const ALL_DAYS = 255;
 export const HOLIDAY = 128;
 export const DAY_MASK = ALL_DAYS << DAY_SHIFT;
 export const ALL_CONDITIONS = TIME_MASK | WEATHER_MASK | DAY_MASK;
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 5;
 // places.json（地名）の形式は 1 のまま（設計 §10.5）
 export const PLACES_FORMAT_VERSION = 1;
 // index.json・places.json の置き場所（末尾は /）。区画は DATA_BASE + dataVersion + "/m/<区画>.bin.gz"（gzip）、
