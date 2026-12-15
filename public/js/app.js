@@ -2,6 +2,7 @@
 import { S } from "./strings.js";
 import { VERSION } from "./version.js";
 import { CATEGORY, SAFETY_STEPS, DETOUR_STEPS, ACCIDENT_MAX_MESHES, ACCIDENT_MIN_ZOOM, FATAL_MIN_ZOOM, DAY_SHIFT,
+  TIME_BITS, WEATHER_BITS,
   SPOT_LIST_MAX, CRIME_MIN_ZOOM, CRIME_BANDS, CRIME_FEW } from "./config.js";
 import { accidentFilter, hasConditions } from "./filter.js";
 import { DetailStore } from "./details.js";
@@ -18,10 +19,10 @@ import { createMap, visibleMeshCodes, accidentKinds, CRIME_COLORS, CRIME_NO_DATA
 import { createCrimeStore, crimeBand, crimeTiles, crimeYear, crimeYears } from "./crime.js";
 
 // 時間帯・天候のチェック（config.js の TIME_BITS・WEATHER_BITS）と、曜日・祝日のチェック（区画ファイルの accDay）
-const COND_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
+const COND_BITS = [...Object.values(TIME_BITS), ...Object.values(WEATHER_BITS)];
 const DAY_BITS = [1, 2, 4, 8, 16, 32, 64, 128];
 // 設定の時間帯・天候と曜日を、探索と絞り込みに渡す 1 つの数にまとめる
-const conditionsOf = (s) => s.conditions | (s.days << DAY_SHIFT);
+const conditionsOf = (s) => s.conds | (s.days << DAY_SHIFT);
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -105,7 +106,7 @@ function fillText() {
   }
   $("#time-legend").textContent = S.timeLegend;
   $("#weather-legend").textContent = S.weatherLegend;
-  for (const b of COND_BITS) $(`#cond-${b}-label`).textContent = S.condNames[b];
+  for (const b of COND_BITS) $(`#cond-${b}-label`).textContent = S.condLabels[b] || S.condNames[b];
   $("#day-legend").textContent = S.dayLegend;
   for (const b of DAY_BITS) $(`#day-${b}-label`).textContent = S.dayNames[b];
   $("#day-help").textContent = S.dayHelp;
@@ -225,7 +226,7 @@ function renderSettings() {
   const s = state.settings;
   $(`#mode-${s.mode}`).checked = true;
   for (const c of [CATEGORY.PEDESTRIAN, CATEGORY.BIKE, CATEGORY.VEHICLE]) $(`#cat-${c}`).checked = (s.categories & c) !== 0;
-  for (const b of COND_BITS) $(`#cond-${b}`).checked = (s.conditions & b) !== 0;
+  for (const b of COND_BITS) $(`#cond-${b}`).checked = (s.conds & b) !== 0;
   for (const b of DAY_BITS) $(`#day-${b}`).checked = (s.days & b) !== 0;
   const sl = $("#safety");
   sl.value = String(s.safetyLevel);
@@ -256,7 +257,7 @@ function bindSettings() {
     el.addEventListener("change", () => {
       let c = 0;
       document.querySelectorAll('input[name="cond"]').forEach((x) => { if (x.checked) c |= Number(x.value); });
-      setSettings({ ...state.settings, conditions: c });
+      setSettings({ ...state.settings, conds: c });
     }));
   document.querySelectorAll('input[name="day"]').forEach((el) =>
     el.addEventListener("change", () => {

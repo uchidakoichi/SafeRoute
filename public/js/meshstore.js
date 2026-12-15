@@ -1,5 +1,5 @@
 // 区画（標準地域メッシュの 2 次区画）を必要な分だけ読み、1 つの道路網へ足していく。
-// DOM に触れない（Worker でも動く）。形式は docs/data-format-v4.md。
+// DOM に触れない（Worker でも動く）。形式は docs/data-format-v5.md。
 import { DATA_BASE } from "./config.js";
 import { DataError, decodeMesh, gunzipIfNeeded, parseIndex } from "./data.js";
 import { condOfAccident } from "./filter.js";

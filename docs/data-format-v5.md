@@ -1,6 +1,8 @@
 # 安全ナビ データ形式 4（formatVersion 4）
 
-形式 3 からの変更（1.10.0、2026-12-12）: 事故の表に `accDay`（曜日・祝日の印）を足した（`accHour` の後、`turnBans` の前。区切りは 23）。端末は形式 4 だけを読む（データとアプリは同時に出す）。
+形式 4 からの変更（1.17.0、2026-12-16）: `accCond` を uint8 から uint16 にし、時間帯を 3 つから本票の「昼夜」の 6 区分そのままにした（天候の印は 64〜1024 に移した）。`fatal.json.gz` の `cond` も同じ（`formatVersion` 2）。端末は形式 5 だけを読む（データとアプリは同時に出す）。
+
+形式 3 からの変更（1.10.0、2026-12-12）: 事故の表に `accDay`（曜日・祝日の印）を足した（`accHour` の後、`turnBans` の前。区切りは 23）。
 
 形式 2 からの変更（1.4.0、2026-12-11）: 事故の表に `accCond`（時間帯・天候の印）と `accHour`（時刻）を足した（`accCatsSev` の後、`turnBans` の前）。事故の詳しい内容のファイル（`d/`）と `codes.json` を足した。
 
@@ -33,7 +35,7 @@ UTF-8 の JSON で、1 行に書く。
 
 | キー | 型 | 中身 |
 |---|---|---|
-| `formatVersion` | 数 | `4` |
+| `formatVersion` | 数 | `5` |
 | `dataVersion` | 文字列 | 作った日時（UTC）の `YYYYMMDDHHMMSS`。区画のパスに使う。同じ版の置き場所がすでにあれば、作る工程は書かずに止まる |
 | `builtAt` | 文字列 | 作った日時（UTC、`YYYY-MM-DDTHH:MM:SSZ`） |
 | `osmTimestamp` | 文字列 | OSM のデータの時点（PBF のヘッダ。無ければ空） |
@@ -57,7 +59,7 @@ UTF-8 の JSON で、1 行に書く。
 | offset | 型 | 名前 | 中身 |
 |---|---|---|---|
 | 0 | char[4] | magic | ASCII の `ANZM` |
-| 4 | uint32 | formatVersion | `4` |
+| 4 | uint32 | formatVersion | `5` |
 | 8 | uint32 | meshCode | 区画コードを 10 進の数にしたもの（例 `533946`。表示は 6 桁に 0 埋め） |
 | 12 | uint32 | nNodes | 節点の数 |
 | 16 | uint32 | nEdges | 辺の数 |
@@ -66,7 +68,7 @@ UTF-8 の JSON で、1 行に書く。
 | 28 | uint32 | nAccLinks | 辺と事故の結び付きの数（`edgeAcc` の長さ） |
 | 32 | uint32 | nTurnBans | 右左折禁止の組の数 |
 | 36 | uint32 | accIndexBytes | `edgeAcc` の 1 つの大きさ。`2`（nAcc ≤ 65,536 のとき uint16）か `4`（uint32） |
-| 40 | uint32 | sectionCount | 区切りの数（形式 4 では `23`） |
+| 40 | uint32 | sectionCount | 区切りの数（形式 5 では `23`） |
 
 ### 区切りの表（offset 44 から）
 
@@ -93,7 +95,7 @@ UTF-8 の JSON で、1 行に書く。
 | 16 | accLon | int32 | nAcc | 経度（μ度） |
 | 17 | accYyyymm | uint32 | nAcc | 発生の年月（例 `202503`） |
 | 18 | accCatsSev | uint8 | nAcc | 下位 4 ビット = 種類（ビット 1 = 歩行者、2 = 自転車、4 = 車両）、上位 4 ビット = 程度（1 = 死亡、2 = 負傷）。`cats = v & 15`、`severity = v >> 4` |
-| 19 | accCond | uint8 | nAcc | 時間帯・天候の印。下位 3 ビット = 時間帯（1 = 昼〔本票の昼夜 12〕、2 = 明け方・夕方〔11・13・21・23。日の出・日の入りの前後 1 時間〕、4 = 夜〔22〕）、上位 5 ビット = 天候（8 = 晴、16 = 曇、32 = 雨、64 = 霧、128 = 雪〔本票の天候 1〜5〕）。分からない値はその側のビットを立てない。時間帯の 3 つのまとめ方は自主基準（README） |
+| 19 | accCond | uint16 | nAcc | 時間帯・天候の印。下位 6 ビット = 時間帯（本票の「昼夜」のまま。1 = 昼－明〔11〕、2 = 昼－昼〔12〕、4 = 昼－暮〔13〕、8 = 夜－暮〔21〕、16 = 夜－夜〔22〕、32 = 夜－明〔23〕）、その上の 5 ビット = 天候（64 = 晴、128 = 曇、256 = 雨、512 = 霧、1024 = 雪〔本票の天候 1〜5〕）。分からない値はその側のビットを立てない |
 | 20 | accHour | uint8 | nAcc | 発生の時（0〜23。本票の「発生日時 時」）。分からなければ 255 |
 | 21 | accDay | uint8 | nAcc | 曜日・祝日の印。1 = 月、2 = 火、4 = 水、8 = 木、16 = 金、32 = 土、64 = 日（本票の「曜日(発生年月日)」2〜7・1）。本票の「祝日(発生年月日)」が 1（当日）なら 128 も立てる（曜日の印も残す。国民の祝日と振替休日で、年末年始・お盆は入らない）。分からなければ 0 |
 | 22 | turnBans | float64 | 2 × nTurnBans | 車の右左折禁止。`[入る辺の番号, 出る辺の番号]` の組を並べたもの。全国の辺の番号（edgeId）で指す |
@@ -178,7 +180,7 @@ for (let i = 0; i < nEdges; i++) {
 作る側は `tools/build/fatal.py`、読む側は `public/js/fatal.js`（1.11.0 から）。広い地図と、死亡事故だけを選んだときに、区画ファイルを読まずに地点を出すのに使う。
 
 - 中身: 区画ファイルのある区画に地点が入る事故のうち、程度が死亡のもの。UTF-8 の JSON を gzip（強さ 9、時刻 0）にしたもの。
-- `{"formatVersion": 1, "n": 件数, "id": […], "lat": […], "lon": […], "ym": […], "cats": […], "cond": […], "hour": […], "day": […]}`。どの列も長さ n で、`id` の小さい順。値は区画ファイルの `accId`・`accLat`・`accLon`（µ度）・`accYyyymm`・種類（`accCatsSev` の下位 4 ビット）・`accCond`・`accHour`・`accDay` と同じ。
+- `{"formatVersion": 2, "n": 件数, "id": […], "lat": […], "lon": […], "ym": […], "cats": […], "cond": […], "hour": […], "day": […]}`。どの列も長さ n で、`id` の小さい順。値は区画ファイルの `accId`・`accLat`・`accLon`（µ度）・`accYyyymm`・種類（`accCatsSev` の下位 4 ビット）・`accCond`・`accHour`・`accDay` と同じ。
 
 ## codes.json（`<dataVersion>/codes.json`）
 

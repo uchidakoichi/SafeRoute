@@ -1,5 +1,5 @@
 // 事故の種類・時間帯・天候・曜日の絞り込み。DOM に触れない（Worker でも動く）。
-// conditions は時間帯・天候の印（下位 8 ビット）と曜日の印（上位 8 ビット）を合わせた数（config.js）。事故の cond も同じ形。
+// conditions は時間帯・天候の印（下位 11 ビット）と曜日の印（上位 8 ビット）を合わせた数（config.js）。事故の cond も同じ形。
 import { ALL_CONDITIONS, DAY_MASK, DAY_SHIFT, HOLIDAY, TIME_MASK, WEATHER_MASK } from "./config.js";
 
 // 区画ファイルの accCond・accDay → 事故の cond。祝日は「祝日」だけにする（曜日には入れない）

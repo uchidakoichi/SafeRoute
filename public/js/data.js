@@ -1,4 +1,4 @@
-// データ形式 4 の読み込みと検証（形式の正は docs/data-format-v4.md）
+// データ形式 5 の読み込みと検証（形式の正は docs/data-format-v5.md）
 import { FORMAT_VERSION } from "./config.js";
 
 export class DataError extends Error {
@@ -57,7 +57,7 @@ const SECTIONS = [
   ["edgeCarKmh", Uint8Array, "nEdges"], ["edgeGeomCount", Uint16Array, "nEdges"], ["geom", Uint8Array, null],
   ["edgeAccCount", Uint16Array, "nEdges"], ["edgeAcc", null, "nAccLinks"], ["accId", Float64Array, "nAcc"],
   ["accLat", Int32Array, "nAcc"], ["accLon", Int32Array, "nAcc"], ["accYyyymm", Uint32Array, "nAcc"],
-  ["accCatsSev", Uint8Array, "nAcc"], ["accCond", Uint8Array, "nAcc"], ["accHour", Uint8Array, "nAcc"],
+  ["accCatsSev", Uint8Array, "nAcc"], ["accCond", Uint16Array, "nAcc"], ["accHour", Uint8Array, "nAcc"],
   ["accDay", Uint8Array, "nAcc"],
   ["turnBans", Float64Array, "nTurnBans2"],
 ];
