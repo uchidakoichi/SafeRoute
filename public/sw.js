@@ -3,7 +3,7 @@
 // ビルド工程が無いので、版とファイルの一覧はここに書く。tests/js/sw.test.mjs が version.js・public/ の中身と照らす。
 "use strict";
 
-const VERSION = "1.17.0";
+const VERSION = "1.17.1";
 const SHELL_FILES = [
   "./", "help.html", "changelog.txt", "manifest.webmanifest",
   "css/app.css", "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js",
@@ -44,6 +44,19 @@ async function plain(res) {
   return new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
+// 端末に残っている前の版が、今と違うデータの形式（config.js の FORMAT_VERSION）を読むものか。
+// そのままでは新しいデータを読めずルートを探せないので、「更新する」を待たずに入れ替える
+async function formatChanged() {
+  const formats = new Set();
+  for (const k of await caches.keys()) {
+    if (!k.startsWith(`${PREFIX}shell-`)) continue;
+    const res = await find(k, shellKey("js/config.js"));
+    const m = res && /FORMAT_VERSION = (\d+);/.exec(await res.text());
+    if (m) formats.add(m[1]);
+  }
+  return formats.size > 1;
+}
+
 // アプリ本体は、同じ版のファイルをすべてそろえてから使う（新旧が混ざらないように）。1 つでも取れなければ次の機会にやり直す
 async function install() {
   const got = await Promise.all(SHELL_FILES.map(async (f) => {
@@ -54,18 +67,22 @@ async function install() {
   }));
   const c = await caches.open(SHELL);
   await Promise.all(got.map(([k, res]) => c.put(k, res)));
+  if (await formatChanged()) await self.skipWaiting();
 }
 
 self.addEventListener("install", (e) => e.waitUntil(install()));
 
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
+  const reload = await formatChanged();
   for (const k of await caches.keys()) {
     if (k.startsWith(PREFIX) && k !== SHELL && k !== DATA) await caches.delete(k);
   }
   await self.clients.claim();
+  // 開いている前の版の画面を読み直す。待つと、この activate が終わるのを読み直しが待って止まるので、待たない
+  if (reload) for (const c of await self.clients.matchAll({ type: "window" })) c.navigate(c.url).catch(() => {});
 })()));
 
-// 新しい版への入れ替えは、使う人が「更新する」を押したとき（offline.js）か、開いている画面がすべて閉じたとき
+// データの形式が同じなら、新しい版への入れ替えは、使う人が「更新する」を押したとき（offline.js）か、開いている画面がすべて閉じたとき
 self.addEventListener("message", (e) => { if (e.data === "skip-waiting") self.skipWaiting(); });
 
 // 残せなくても（容量不足など）読み込みは続ける。200 以外は残さない（404 を残すと、ずっと読めなくなる）

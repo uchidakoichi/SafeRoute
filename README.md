@@ -198,7 +198,7 @@ uv run python -m tools.build.build_data --all-in-pbf --out DIR            # PBF 
 
 `public/sw.js` が、アプリ本体と一度読んだデータを端末（Cache Storage）に残します。登録と新しい版の知らせは `public/js/offline.js`。作りは KansuiNational の `sw.js` を参考にしました（1.13.0、2026-12-12）。
 
-- アプリ本体（`anzennavi-shell-<版>`）: 同じ版のファイルをすべてそろえてから使います。新しい版は裏で用意し、使う人が「更新する」を押すか、開いている画面をすべて閉じたときに替わります。
+- アプリ本体（`anzennavi-shell-<版>`）: 同じ版のファイルをすべてそろえてから使います。新しい版は裏で用意し、使う人が「更新する」を押すか、開いている画面をすべて閉じたときに替わります。データの形式（`config.js` の `FORMAT_VERSION`）が変わった版だけは、前の版のままではルートを探せないので、用意ができしだい替わり、開いている画面を読み直します（1.17.1 から）。
 - データ（`anzennavi-data-v1`）: 版の入った置き場所のファイルは残したものを優先、`index.json`・`addr.json`・`crime.json` は通信を優先、`places.json.gz` は残したものを使って裏で更新します。先読みはしません。新しい `index.json` を受け取ると、前の版の区画などを消します。
 - 地図の画像（地理院タイル）は残しません。国土地理院の[承認申請 Q&A](https://www.gsi.go.jp/LAW/2930-qa.html) Q1-12（2026-12-12 確認。ページの更新日は確認できず）が申請不要としているのは「リアルタイムで読み込み表示する」場合で、端末に残して使う場合の扱いは公式では確認できなかったためです。
 - Safari は、7 日間使わないサイトの保存データを消します。ホーム画面に追加したものは別の扱いです（[Tracking Prevention in WebKit](https://webkit.org/tracking-prevention/)、2026-12-12 確認）。
