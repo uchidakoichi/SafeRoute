@@ -23,8 +23,9 @@ function boot({ host = APP, net = {} } = {}) {
     open: async (n) => { if (!stores.has(n)) stores.set(n, new Map()); return cache(stores.get(n)); },
     keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n),
   };
-  const state = { net, skipped: 0 };
-  const self = { location: new URL("sw.js", host), clients: { claim: async () => {} }, skipWaiting: () => { state.skipped++; },
+  const state = { net, skipped: 0, navigated: [] };
+  const self = { location: new URL("sw.js", host), clients: { claim: async () => {},
+    matchAll: async () => [{ url: APP, navigate: async (u) => { state.navigated.push(u); } }] }, skipWaiting: () => { state.skipped++; },
     addEventListener: (t, f) => { on[t] = f; } };
   const fetch = async (r) => {
     const url = k(r); log.push(url);
@@ -81,6 +82,19 @@ test("activate removes only this app's old caches", async () => {
   for (const n of ["anzennavi-shell-0.1.0", `anzennavi-shell-${VERSION}`, "anzennavi-data-v1", "other"]) b.stores.set(n, new Map());
   await b.fire("activate");
   assert.deepEqual([...b.stores.keys()], [`anzennavi-shell-${VERSION}`, "anzennavi-data-v1", "other"]);
+});
+
+test("a new data format replaces the old app at once and reloads open pages; the same format waits", async () => {
+  const cfg = (v) => `export const FORMAT_VERSION = ${v};\nexport const PLACES_FORMAT_VERSION = 1;`;
+  for (const [old, changed] of [[4, true], [5, false]]) {
+    const b = boot({ net: (u) => (u.endsWith("js/config.js") ? cfg(5) : shellNet()(u)) });
+    b.stores.set("anzennavi-shell-0.1.0", new Map([[APP + "js/config.js", new Response(cfg(old))]]));
+    await b.fire("install");
+    assert.equal(b.state.skipped, changed ? 1 : 0);
+    await b.fire("activate");
+    assert.deepEqual(b.state.navigated, changed ? [APP] : []);
+    assert.ok(!b.stores.has("anzennavi-shell-0.1.0"));
+  }
 });
 
 test("a mesh is read once, and a 404 is not kept", async () => {
